@@ -1,0 +1,118 @@
+From 757f90a03b6ca619c8355ceddb9b255c82d5bcca Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sat, 21 Nov 2026 16:18:43 -0600
+Subject: [PATCH] ipq806x: c-130: steady LEDs, as Arista's firmware has them
+
+The LEDs blinked with traffic: the three radio LEDs with ath10k's
+throughput trigger, and the green half of the power LED, which is the
+LED pin of the PoE port's AR8033 PHY in its own activity mode. Arista's
+firmware blinks none of them for traffic: each radio LED is lit while
+its radio is on, and the power LED is green while the AP is up (amber
+while it boots).
+
+- Each radio LED gets its radio's phyNradio trigger, as on the other
+  Arista models. The LEDs are ath10k's own, named after their phy.
+- The green power LED is set through the PHY's LED override register
+  (0x19), with the values Arista's firmware writes: off in preinit, as
+  soon as eth0 is up, and on when the boot is done, where the other
+  models light their green power LED. The PHY keeps the value across
+  link changes. The kernel has no LED driver for the AR8031/AR8033, so
+  phytool writes it; the image needs phytool.
+
+Tested on a unit, from RAM: the three radio LEDs lit steady while their
+radios are up; the power LED dark with 0x200a and steady green with
+0x200f, which held through an autonegotiation restart and an eth0
+down/up.
+
+Port-local: not part of the device as its author has it.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ .../hotplug.d/ieee80211/12-mojo-c-130-leds    | 24 +++++++++++++++++++
+ .../etc/init.d/mojo-c-130-power-led           | 18 ++++++++++++++
+ .../lib/preinit/15_mojo_c_130_power_led       | 16 +++++++++++++
+ 3 files changed, 58 insertions(+)
+ create mode 100755 target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds
+ create mode 100755 target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led
+ create mode 100644 target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led
+
+diff --git a/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds
+new file mode 100755
+index 0000000..b136382
+--- /dev/null
++++ b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds
+@@ -0,0 +1,24 @@
++#!/bin/sh
++# Mojo/Arista C-130: each radio LED is lit while its radio is on, and does
++# not blink for traffic, as in Arista's firmware. The LEDs are the radios'
++# own (ath10k drives pin 17 of each QCA9994 and pin 1 of the QCA9882 card)
++# and are named after their phy, so no device path is needed. ath10k gives
++# them its throughput trigger, which blinks; "phyNradio" lights the LED
++# while the radio is enabled, as on the other Arista models.
++
++[ "$ACTION" = add ] || exit 0
++
++. /lib/functions.sh
++
++[ "$(board_name)" = mojo,c-130 ] || exit 0
++
++led=/sys/class/leds/ath10k-$DEVICENAME
++
++# ath10k registers the LED just after the radio
++for n in 1 2 3 4 5; do
++	[ -e "$led/trigger" ] && break
++	sleep 1
++done
++[ -e "$led/trigger" ] || exit 0
++
++echo "${DEVICENAME}radio" > "$led/trigger"
+diff --git a/target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led b/target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led
+new file mode 100755
+index 0000000..efe560e
+--- /dev/null
++++ b/target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led
+@@ -0,0 +1,18 @@
++#!/bin/sh /etc/rc.common
++# Mojo/Arista C-130: light the green half of the power LED, steady, once
++# the boot is done, where the other Arista models light their green power
++# LED, and as Arista's firmware shows an AP up at full power. It is the LED
++# pin of the PoE port's AR8033 PHY (eth0, MII address 2), set through the
++# PHY's LED override register (0x19) with Arista's values: 0x200f on,
++# 0x200a off (preinit). The PHY keeps the value across link changes. The
++# kernel has no LED driver for this PHY, so phytool writes it.
++
++START=96
++
++start() {
++	case "$(board_name)" in
++	mojo,c-130)
++		phytool write eth0/2/0x19 0x200f
++		;;
++	esac
++}
+diff --git a/target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led b/target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led
+new file mode 100644
+index 0000000..8e35944
+--- /dev/null
++++ b/target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led
+@@ -0,0 +1,16 @@
++# Mojo/Arista C-130: the green half of the power LED is the LED pin of the
++# PoE port's AR8033 PHY (eth0, MII address 2), which blinks for traffic in
++# its own mode. Keep it dark while booting, as Arista's firmware sets it,
++# through the PHY's LED override register (0x19). preinit_ip has just
++# brought eth0 up, which the write needs. /etc/init.d/mojo-c-130-power-led
++# lights it once the boot is done.
++
++mojo_c_130_power_led_off() {
++	case "$(board_name)" in
++	mojo,c-130)
++		phytool write eth0/2/0x19 0x200a 2>/dev/null
++		;;
++	esac
++}
++
++boot_hook_add preinit_main mojo_c_130_power_led_off
+-- 
+2.43.0
+

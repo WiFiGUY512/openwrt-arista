@@ -265,13 +265,18 @@ of the bridge (the port tools do). Upgrades keep a unit's own settings.
     recovered from its AR8033: about 0.5% of sent frames lost at any rate
     (TCP out 650 Mbit/s). With the TX parent: 943 Mbit/s, no retransmits,
     0 of 100000 full-size pings lost. For upstream.
-  - 0134-0135: the C-130. 0134 is Tomasz Maciej Nowak's (tmn505)
+  - 0134-0136: the C-130. 0134 is Tomasz Maciej Nowak's (tmn505)
     `ipq806x: add Mojo/Arista C-130` as his tree has it
     ([tmn505/openwrt](https://github.com/tmn505/openwrt), branch
     `watchguard`, 4d8dc61995e3), unchanged in code, its message shortened;
     not yet sent to OpenWrt. 0135, local: the PoE+ port (eth0) is
     the LAN with a DHCP client, as on the other models, and eth1 is in no
     bridge (his device makes eth0 a router's WAN and the LAN eth1).
+    0136, local: the LEDs steady, as Arista's firmware has them: each
+    radio LED on its radio's phyNradio trigger (ath10k's own LEDs, which
+    blinked for traffic), and the green power LED, the PoE port's AR8033
+    PHY LED, set through the PHY's LED override register by phytool
+    (0x200a in preinit, 0x200f when the boot is done).
   - Regenerated 2026-10-19 by replaying the pull requests' heads onto the
     pinned main (C-360 685d83f8, C-260 fe81f185, W-318 91b2c345, trim
     3a0b0a79, W-118 d41cbf7d).
