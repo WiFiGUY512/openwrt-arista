@@ -1,0 +1,237 @@
+From 828050c810cb0531dec6e4bb8b8407976e29d4e1 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 13:48:19 -0600
+Subject: [PATCH] mac80211: ath11k: set a 6 GHz AP's TX power, and keep it on a
+ restart
+
+B211. A QCN9074 as a 6 GHz AP on WLAN.HK.2.9.0.1 comes back from a
+"wifi down" and "wifi up" with no transmit power once it has carried
+traffic: iw txpower 0.00 dBm, the firmware's "Channel TX power 0", a
+station next to it 10 dB down and TCP from 1344 to 963 Mbit/s, until
+the driver is loaded again.
+
+That firmware takes a vdev's 6 GHz power from the TPC power command
+(it advertises EXT_TPC_REG), and ath11k sends the command for stations
+only. ath11k/980's unit test made the firmware work its power out
+again, to 18 dBm, which hid it on a clean start.
+
+ath11k/991 sends the command for 6 GHz AP vdevs too, as ath12k does.
+ath11k/990 carries 0133 (ath12k/982) over to ath11k: without it every
+start after the first would send limits of 0 dBm. Run from RAM on an
+Arista C-360: 20.00 dBm at the first start and after each of three
+rounds of traffic and a restart, with and without 980's unit test.
+991 is on the linux-wireless list from two other submitters and goes
+when one of them lands. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-mythos-5-2
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...the-6-GHz-TX-power-on-a-vdev-restart.patch | 76 ++++++++++++++
+ ...the-6-GHz-TPC-power-for-AP-vdevs-too.patch | 98 +++++++++++++++++++
+ 3 files changed, 175 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath11k/990-wifi-ath11k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/991-wifi-ath11k-send-the-6-GHz-TPC-power-for-AP-vdevs-too.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index cd5fd77771..f3a5dc04e4 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=44
++PKG_RELEASE:=45
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/990-wifi-ath11k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch b/package/kernel/mac80211/patches/ath11k/990-wifi-ath11k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch
+new file mode 100644
+index 0000000000..5928fa9a30
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/990-wifi-ath11k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch
+@@ -0,0 +1,76 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Sun, 22 Nov 2026 13:45:58 -0600
++Subject: [PATCH] wifi: ath11k: don't zero the 6 GHz TX power on a vdev restart
++
++ath11k_mac_fill_reg_tpc_info() takes a non-zero
++reg_tpc_info.num_pwr_levels to mean that a TPE element was parsed, and
++then limits every power level by reg_tpc_info.tpe[]. But it also stores
++the number of levels it filled in that same field.
++
++A vdev that never parsed a TPE element finds the field zero at its
++first vdev start and fills the levels from the regulatory rules. Every
++later start or restart of the vdev finds the count of the last fill
++there, takes the "TPE received" branch and limits every level by
++tpe[], which is all zeroes: the firmware is given a limit of 0 dBm.
++The command is sent for station vdevs only so far, so today that is a
++station whose AP sent no matching TPE element, on its next vdev start
++(read in the code, not seen on a unit). With the next patch it would
++be every 6 GHz AP, on each start after its first.
++
++This is ath11k's copy of the ath12k fault that ath12k/982 fixes ("wifi:
++ath12k: don't zero the 6 GHz TX power on a vdev restart"). Keep whether
++a TPE element was parsed in a flag of its own, set by
++ath11k_mac_parse_tx_pwr_env(), and test that instead.
++
++Fixes: 92425f788fee ("wifi: ath11k: fill parameters for vdev set tpc power WMI command")
++
++Assisted-by: Claude:claude-mythos-5-2
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -346,6 +346,7 @@ struct ath11k_chan_power_info {
++ /**
++  * struct ath11k_reg_tpc_power_info - regulatory TPC power info
++  * @is_psd_power: is PSD power or not
+++ * @tpe_present: @num_pwr_levels and @tpe are from a parsed TPE element
++  * @eirp_power: Maximum EIRP power (dBm), valid only if power is PSD
++  * @ap_power_type: type of power (SP/LPI/VLP)
++  * @num_pwr_levels: number of power levels
++@@ -355,6 +356,7 @@ struct ath11k_chan_power_info {
++  */
++ struct ath11k_reg_tpc_power_info {
++ 	bool is_psd_power;
+++	bool tpe_present;
++ 	u8 eirp_power;
++ 	enum wmi_reg_6ghz_ap_type ap_power_type;
++ 	u8 num_pwr_levels;
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -8264,7 +8264,7 @@ void ath11k_mac_fill_reg_tpc_info(struct
++ 	start_freq = ath11k_mac_get_6ghz_start_frequency(&ctx->def);
++ 	pwr_reduction = bss_conf->pwr_reduction;
++ 
++-	if (arvif->reg_tpc_info.num_pwr_levels) {
+++	if (arvif->reg_tpc_info.tpe_present) {
++ 		is_tpe_present = true;
++ 		num_pwr_levels = arvif->reg_tpc_info.num_pwr_levels;
++ 	} else {
++@@ -8448,6 +8448,7 @@ static void ath11k_mac_parse_tx_pwr_env(
++ 		ath11k_warn(ab,
++ 			    "no transmit power envelope match client power type %d\n",
++ 			    client_type);
+++		arvif->reg_tpc_info.tpe_present = false;
++ 		return;
++ 	} else if (!reg_tpe_count) {
++ 		use_local_tpe = true;
++@@ -8496,6 +8497,8 @@ static void ath11k_mac_parse_tx_pwr_env(
++ 			arvif->reg_tpc_info.tpe[i] = psd->power[i] / 2;
++ 		}
++ 	}
+++
+++	arvif->reg_tpc_info.tpe_present = arvif->reg_tpc_info.num_pwr_levels > 0;
++ }
++ 
++ static int
+diff --git a/package/kernel/mac80211/patches/ath11k/991-wifi-ath11k-send-the-6-GHz-TPC-power-for-AP-vdevs-too.patch b/package/kernel/mac80211/patches/ath11k/991-wifi-ath11k-send-the-6-GHz-TPC-power-for-AP-vdevs-too.patch
+new file mode 100644
+index 0000000000..bd05cff8c1
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/991-wifi-ath11k-send-the-6-GHz-TPC-power-for-AP-vdevs-too.patch
+@@ -0,0 +1,98 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Sun, 22 Nov 2026 13:45:59 -0600
++Subject: [PATCH] wifi: ath11k: send the 6 GHz TPC power for AP vdevs too
++
++ath11k sends WMI_VDEV_SET_TPC_POWER_CMDID, the power limits of a 6 GHz
++channel per 20 MHz, for station vdevs only. Firmware that advertises
++WMI_TLV_SERVICE_EXT_TPC_REG_SUPPORT takes a vdev's channel power from
++that command, and an AP vdev never gets one.
++
++Seen on a QCN9074 as a 6 GHz AP (160 MHz, low power indoor) on
++WLAN.HK.2.9.0.1, which advertises the service:
++
++- Left to itself the AP comes up with no power at all: iw shows
++  txpower 0.00 dBm and the firmware's pdev stats "Channel TX power 0".
++- ath11k/980's unit test, sent at each vdev start, makes the firmware
++  work its power out again, to 18 dBm (36), and that hid it on a clean
++  start. Once the radio has carried traffic (20 s of TCP at
++  1.3 Gbit/s) it no longer does: after the next "wifi down" and "wifi
++  up" the AP is at 0 and stays there through further restarts and
++  through "iw set txpower", until the driver is loaded again. A station
++  next to it hears it 10 dB lower and TCP falls from 1344 to
++  963 Mbit/s.
++
++Send the command for AP vdevs as well, as ath12k has since commit
++a44958c83e52 ("wifi: ath12k: Send WMI_VDEV_SET_TPC_POWER_CMD for AP
++vdev"), with the low power indoor AP type, the only AP power mode
++supported for now. An AP's arvif->chanctx is not filled in yet when its
++vdev starts (reading it there is a NULL dereference), so the fill gets
++the context the start was called with.
++
++With this and the previous patch the AP starts at 20.00 dBm (40) and is
++at 20.00 dBm again after each of three rounds of traffic and a restart,
++its beacon heard at the same level before and after. Without the unit
++test the result is the same.
++
++The same change is on the linux-wireless list for ath11k twice, not
++merged yet: "wifi: ath11k: fix txpower in ap mode for 6 Ghz" (Sebastian
++Gottschall, v3, 2026-05-14) and "wifi: ath11k: set the 6 GHz transmit
++power limits of an AP" (Andrei-Alexandru Bleortu, 2026-10-04). Drop
++this patch for whichever lands.
++
++Assisted-by: Claude:claude-mythos-5-2
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -3517,13 +3517,13 @@ static int ath11k_mac_config_obss_pd(str
++ 	return 0;
++ }
++ 
++-static bool ath11k_mac_supports_station_tpc(struct ath11k *ar,
++-					    struct ath11k_vif *arvif,
++-					    const struct cfg80211_chan_def *chandef)
+++static bool ath11k_mac_supports_tpc(struct ath11k *ar, struct ath11k_vif *arvif,
+++				    const struct cfg80211_chan_def *chandef)
++ {
++ 	return ath11k_wmi_supports_6ghz_cc_ext(ar) &&
++ 		test_bit(WMI_TLV_SERVICE_EXT_TPC_REG_SUPPORT, ar->ab->wmi_ab.svc_map) &&
++-		arvif->vdev_type == WMI_VDEV_TYPE_STA &&
+++		(arvif->vdev_type == WMI_VDEV_TYPE_STA ||
+++		 arvif->vdev_type == WMI_VDEV_TYPE_AP) &&
++ 		arvif->vdev_subtype == WMI_VDEV_SUBTYPE_NONE &&
++ 		chandef->chan &&
++ 		chandef->chan->band == NL80211_BAND_6GHZ;
++@@ -7702,8 +7702,14 @@ ath11k_mac_vdev_start_restart(struct ath
++ 	/* TODO: For now we only set TPC power here. However when
++ 	 * channel changes, say CSA, it should be updated again.
++ 	 */
++-	if (ath11k_mac_supports_station_tpc(ar, arvif, chandef)) {
++-		ath11k_mac_fill_reg_tpc_info(ar, arvif->vif, &arvif->chanctx);
+++	if (ath11k_mac_supports_tpc(ar, arvif, chandef)) {
+++		/* An AP's arvif->chanctx is not filled in yet when its vdev
+++		 * starts: use the context this start was called with, as
+++		 * ath12k does.
+++		 */
+++		ath11k_mac_fill_reg_tpc_info(ar, arvif->vif,
+++					     arvif->vdev_type == WMI_VDEV_TYPE_AP ?
+++					     ctx : &arvif->chanctx);
++ 		ath11k_wmi_send_vdev_set_tpc_power(ar, arvif->vdev_id,
++ 						   &arvif->reg_tpc_info);
++ 	}
++@@ -8415,8 +8421,13 @@ void ath11k_mac_fill_reg_tpc_info(struct
++ 	reg_tpc_info->num_pwr_levels = num_pwr_levels;
++ 	reg_tpc_info->is_psd_power = is_psd_power;
++ 	reg_tpc_info->eirp_power = eirp_power;
++-	reg_tpc_info->ap_power_type =
++-		ath11k_reg_ap_pwr_convert(vif->bss_conf.power_type);
+++	if (arvif->vdev_type == WMI_VDEV_TYPE_STA)
+++		reg_tpc_info->ap_power_type =
+++			ath11k_reg_ap_pwr_convert(vif->bss_conf.power_type);
+++	else
+++		/* For now, LPI is the only supported AP power mode */
+++		reg_tpc_info->ap_power_type =
+++			ath11k_reg_ap_pwr_convert(IEEE80211_REG_LPI_AP);
++ }
++ 
++ static void ath11k_mac_parse_tx_pwr_env(struct ath11k *ar,
+-- 
+2.43.0
+
