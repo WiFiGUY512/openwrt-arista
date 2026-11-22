@@ -17,8 +17,10 @@ not yet in OpenWrt. So the image names say `mojo_c-130` and the board name
 is `mojo,c-130`, as his device has them, not `arista_...`.
 
 What this port adds on top: 0135 (the PoE port is the AP's LAN with a DHCP
-client, as on the other models; his device makes it a router's WAN), airscan
-and dfs-look on the scan card, and the network installer's C-130 path.
+client, as on the other models; his device makes it a router's WAN), 0136
+(steady LEDs, as Arista's firmware has them, and USB storage in the image),
+airscan and dfs-look on the scan card, and the network installer's C-130
+path.
 
 OpenWrt main only: `main/build-main.sh ipq806x DIR` (target ipq806x, kernel
 6.18, in an OpenWrt directory of its own; `../main/README.md`). There is no
@@ -51,14 +53,20 @@ Seen working on a unit unless marked otherwise.
   takes its address by DHCP; the second port (eth1, the next lower MAC) is in
   no bridge, so a second cable to the same switch makes no loop. Both link at
   1 Gb/s.
-- **The LEDs.** The amber power LED shows boot, failsafe and upgrade, and is
-  off once the AP is up. Each radio's LED is driven by its radio (ath10k)
-  and blinks with its traffic, on the same pins Arista's firmware uses.
-- **The reset button** (GPIO 26), as OpenWrt's reset. *Not yet pressed on
-  a unit.*
-- **USB**: the port's power (GPIO 67) is off by default, as tmn505 left it;
-  `echo enabled > /sys/devices/platform/output-usb-vbus/state` turns it on.
-  *Not yet run with a device.*
+- **The LEDs**, steady as Arista's firmware has them; none blinks with
+  traffic. The power LED is amber (flashing) while OpenWrt starts, with the
+  green half dark, and steady green once it has started (0136: the green
+  half is the PoE port's PHY LED, set through the PHY). For the first few
+  seconds after a restart, before OpenWrt reaches the PHY, the green can
+  flash with traffic. Each radio's LED (its own ath10k pin, the pins
+  Arista's firmware uses) is lit while the radio is on. On a unit
+  (2026-11-21).
+- **The reset button** (GPIO 26), as OpenWrt's reset: a short press
+  restarts the AP, a press of 5 s or more resets its settings. On a unit
+  (a short press).
+- **USB 2.0**: the port's power (GPIO 67) is off by default, as on Arista's
+  firmware; `echo enabled > /sys/devices/platform/output-usb-vbus/state`
+  turns it on. USB storage (FAT) is in the image. On a unit: a USB stick.
 - **fw_printenv / fw_setenv** on `0:appsblenv`.
 - **The console**: the RJ-45 port, Cisco pinout, 115200 8N1. U-Boot stops on
   `s6.D5r4Gnb89ZEWSW6Kq.`, and OpenWrt's initramfs starts from RAM by TFTP
@@ -66,8 +74,6 @@ Seen working on a unit unless marked otherwise.
 
 ## What doesn't (yet)
 
-- **The green half of the power LED** blinks with Ethernet traffic: it is the
-  PoE port's PHY LED, which Arista's firmware sets steady through the PHY.
 - **32 clients per radio** at most: ath10k's default for the QCA9994's
   firmware; Arista specifies 512.
 - **The scan card's 5 GHz levels** read 10-18 dB low on channels 36-48
@@ -87,6 +93,7 @@ Seen working on a unit unless marked otherwise.
 README.md, INSTALL.md, BY-HAND.md
 ```
 
-The device itself is in `../main/patches/openwrt/` (0134-0135); airscan is
+The device and this port's changes to it are in
+`../main/patches/openwrt/` (0134-0136); airscan is
 in `../c260/files/` and `../c360/files/` (the same package), dfs-look in
 `../main/files/`.

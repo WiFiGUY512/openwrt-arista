@@ -23,7 +23,7 @@ first boot.
 | [C-200](c200/README.md) | Qualcomm IPQ6010 | main | Working on one unit: both radios, Ethernet (943 Mbit/s out with 0075), LEDs, button, TPM, install and sysupgrade |
 | [W-318](w318/README.md) | Qualcomm IPQ6010 + QCN9072 | 25.12, main | Working: all radios, Bluetooth LE, the TPM, Ethernet, LEDs, button, USB, PoE power policy, install and sysupgrade |
 | [W-118](w118/README.md) | Qualcomm IPQ4019 + QCA9882 | main | Working: all radios, Bluetooth LE, Ethernet, LEDs, button, PoE out, install and sysupgrade; the scan radio's airscan not yet run |
-| [C-130](c130/README.md) | Qualcomm IPQ8068 + 2x QCA9994 + QCA9882 | main | Working on one unit: all three radios (4x4, 4x4, 2x2), the scan radio's airscan and dfs-look, Ethernet, LEDs, install. The device is Tomasz Maciej Nowak's (not yet in OpenWrt) |
+| [C-130](c130/README.md) | Qualcomm IPQ8068 + 2x QCA9994 + QCA9882 | main | Working on one unit: all three radios (4x4, 4x4, 2x2), the scan radio's airscan and dfs-look, Ethernet, LEDs, button, USB, install and sysupgrade. The device is Tomasz Maciej Nowak's (not yet in OpenWrt) |
 
 ## Install
 
