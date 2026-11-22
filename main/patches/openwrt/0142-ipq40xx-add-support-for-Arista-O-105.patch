@@ -1,0 +1,638 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 16:50:46 -0600
+Subject: [PATCH] ipq40xx: add support for Arista O-105
+
+Arista O-105 (sold first as the Mojo Networks O-105) is a Wi-Fi 5
+outdoor access point with two radios and two 1 GbE ports, one of them
+powered by PoE. Arista's firmware calls the same board with external
+antennas the O-105E (WatchGuard AP327X).
+
+Hardware specification:
+- SoC: Qualcomm IPQ4019 (4x Cortex-A7)
+- RAM: 512 MiB
+- Flash: 32 MiB SPI NOR, 128 MiB parallel NAND
+- Ethernet: the IPQ4019's switch, QCA8075 PHYs
+  - LAN1: 1 GbE, PoE in (802.3af/at)
+  - LAN2: 1 GbE
+- Wi-Fi: IPQ4019, 2.4 GHz 2x2 802.11n and 5 GHz 2x2 802.11ac, internal
+  antennas
+- Bluetooth LE: CSR8811 on the second UART (not supported)
+- LEDs: power (green, amber), 2.4 GHz (green, amber), 5 GHz (green)
+- Button: reset
+- UART: 4-pin header next to the reset button, 3.3 V TTL, 115200 8N1;
+  from the white dot: 3.3 V, TX, RX, GND
+
+MAC addresses:
+- LAN1: 0:ART 0x0 (label)
+- LAN2: 0:ART 0x6 (label - 1)
+- Wi-Fi: from the calibration data
+
+Calibration data for both radios is read from 0:ART through NVMEM cells
+(0x1000 and 0x5000). The board data is the stock firmware's own, as the
+Arista-O105 variant.
+
+The 5 GHz radio is kept to the O-105's FCC grant (PPQ-WP9333): U-NII-2C
+only up to channel 140, no U-NII-4.
+
+LAN1 is the LAN, as a DHCP client: on an access point it is the cable
+that powers it and its only link. LAN2 is left out of the bridge, so a
+second cable to the same switch makes no loop.
+
+Flash layout: the stock firmware keeps two slots, each a kernel in SPI
+NOR (0:HLOS, 0:HLOS1) and a root in NAND (the first and second 64 MiB).
+There is no spare NAND: OpenWrt takes the first slot as UBI, with the
+kernel in a volume, and leaves the second slot and both stock kernels
+as they are, so the stock firmware stays as the fallback.
+
+Flash instructions: to be written once the install has been done on a
+unit.
+
+The board description follows Tomasz Maciej Nowak's O-105E port
+(github.com/tmn505/openwrt, commit d9810d05b, not yet submitted): the
+same board, with the same flash, partitions, GPIOs and Ethernet PHYs.
+Port-local until he and the port's owner settle who submits.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ .../uboot-tools/uboot-envtools/files/ipq40xx  |   1 +
+ package/firmware/ipq-wifi/Makefile            |   2 +
+ .../ipq40xx/base-files/etc/board.d/02_network |   4 +
+ .../hotplug.d/ieee80211/12-arista-o-105-leds  |  25 +
+ .../base-files/lib/upgrade/platform.sh        |   1 +
+ .../linux/ipq40xx/dts/qcom-ipq4019-o-105.dts  | 440 ++++++++++++++++++
+ target/linux/ipq40xx/image/generic.mk         |  12 +
+ 7 files changed, 485 insertions(+)
+ create mode 100755 target/linux/ipq40xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-105-leds
+ create mode 100644 target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts
+
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/ipq40xx b/package/boot/uboot-tools/uboot-envtools/files/ipq40xx
+index ffe95370d6..4bb401b43c 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/ipq40xx
++++ b/package/boot/uboot-tools/uboot-envtools/files/ipq40xx
+@@ -30,6 +30,7 @@ sophos,apx120|\
+ ubnt,utr)
+ 	ubootenv_add_uci_config "/dev/mtd5" "0x0" "0x10000" "0x10000"
+ 	;;
++arista,o-105|\
+ arista,w-118)
+ 	ubootenv_add_mtd "0:appsblenv" "0x0" "0x10000" "0x10000"
+ 	;;
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+index cd2c4d2636..cef5ab5f80 100644
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -37,6 +37,7 @@ ALLWIFIBOARDS:= \
+ 	arista_c-260 \
+ 	arista_c-360 \
+ 	arista_c-460 \
++	arista_o-105 \
+ 	arista_w-118 \
+ 	arista_w-318 \
+ 	askey_sbe1v1k \
+@@ -260,6 +261,7 @@ $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
+ $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
+ $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
+ $(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
++$(eval $(call generate-ipq-wifi-package,arista_o-105,Arista O-105))
+ $(eval $(call generate-ipq-wifi-package,arista_w-118,Arista W-118))
+ $(eval $(call generate-ipq-wifi-package,arista_w-318,Arista W-318))
+ $(eval $(call generate-ipq-wifi-package,askey_sbe1v1k,Askey SBE1V1K))
+diff --git a/target/linux/ipq40xx/base-files/etc/board.d/02_network b/target/linux/ipq40xx/base-files/etc/board.d/02_network
+index 95aa83d689..44b5e6c9ec 100644
+--- a/target/linux/ipq40xx/base-files/etc/board.d/02_network
++++ b/target/linux/ipq40xx/base-files/etc/board.d/02_network
+@@ -56,6 +56,9 @@ ipq40xx_setup_interfaces()
+ 	zte,mf289f)
+ 		ucidef_set_interfaces_lan_wan "lan" "wan"
+ 		;;
++	arista,o-105)
++		ucidef_set_interface_lan "lan1" "dhcp"
++		;;
+ 	arista,w-118)
+ 		ucidef_set_interface_lan "uplink lan1 lan2 lan3" "dhcp"
+ 		;;
+@@ -192,6 +195,7 @@ ipq40xx_setup_macs()
+ 	local label_mac=""
+ 
+ 	case "$board" in
++	arista,o-105|\
+ 	arista,w-118)
+ 		lan_mac=$(get_mac_label)
+ 		;;
+diff --git a/target/linux/ipq40xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-105-leds b/target/linux/ipq40xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-105-leds
+new file mode 100755
+index 0000000000..47c7cab248
+--- /dev/null
++++ b/target/linux/ipq40xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-105-leds
+@@ -0,0 +1,25 @@
++#!/bin/sh
++# Arista O-105: each radio LED follows its radio, found by device path.
++# Phy numbers follow the order the radios were first found in, so they
++# cannot be named in board.d. "phyNradio" lights the LED while the radio
++# is enabled.
++
++[ "$ACTION" = add ] || exit 0
++
++. /lib/functions.sh
++
++[ "$(board_name)" = arista,o-105 ] || exit 0
++
++case "$(readlink "/sys/class/ieee80211/$DEVICENAME/device")" in
++*/a000000.wifi)
++	led=green:wlan-2ghz
++	;;
++*/a800000.wifi)
++	led=green:wlan-5ghz
++	;;
++*)
++	exit 0
++	;;
++esac
++
++echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
+diff --git a/target/linux/ipq40xx/base-files/lib/upgrade/platform.sh b/target/linux/ipq40xx/base-files/lib/upgrade/platform.sh
+index 098df16702..b97345cdba 100644
+--- a/target/linux/ipq40xx/base-files/lib/upgrade/platform.sh
++++ b/target/linux/ipq40xx/base-files/lib/upgrade/platform.sh
+@@ -106,6 +106,7 @@ platform_do_upgrade_mikrotik_nand() {
+ platform_do_upgrade() {
+ 	case "$(board_name)" in
+ 	8dev,jalapeno|\
++	arista,o-105|\
+ 	arista,w-118|\
+ 	aruba,ap-303|\
+ 	aruba,ap-303h|\
+diff --git a/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts b/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts
+new file mode 100644
+index 0000000000..0e9258b592
+--- /dev/null
++++ b/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts
+@@ -0,0 +1,440 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++/dts-v1/;
++
++#include "qcom-ipq4019.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/soc/qcom,tcsr.h>
++
++/ {
++	model = "Arista O-105";
++	compatible = "arista,o-105", "qcom,ipq4019";
++
++	aliases {
++		serial0 = &blsp1_uart1;
++		serial1 = &blsp1_uart2;
++		led-boot = &led_power_green;
++		led-failsafe = &led_power_amber;
++		led-running = &led_power_green;
++		led-upgrade = &led_power_amber;
++		label-mac-device = &swport2;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++		bootargs-append = " ubi.mtd=ubi root=/dev/ubiblock0_1";
++	};
++
++	soc {
++		tcsr@1949000 {
++			compatible = "qcom,tcsr";
++			reg = <0x1949000 0x100>;
++			qcom,wifi_glb_cfg = <TCSR_WIFI_GLB_CFG>;
++		};
++
++		tcsr@194b000 {
++			compatible = "qcom,tcsr";
++			reg = <0x194b000 0x100>;
++			qcom,usb-hsphy-mode-select = <TCSR_USB_HSPHY_HOST_MODE>;
++		};
++
++		ess_tcsr@1953000 {
++			compatible = "qcom,tcsr";
++			reg = <0x1953000 0x1000>;
++			qcom,ess-interface-select = <TCSR_ESS_PSGMII>;
++		};
++
++		tcsr@1957000 {
++			compatible = "qcom,tcsr";
++			reg = <0x1957000 0x100>;
++			qcom,wifi_noc_memtype_m0_m2 = <TCSR_WIFI_NOC_MEMTYPE_M0_M2>;
++		};
++	};
++
++	keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led_power_amber: led-0 {
++			color = <LED_COLOR_ID_AMBER>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
++			panic-indicator;
++		};
++
++		led_power_green: led-1 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
++		};
++
++		led-2 {
++			color = <LED_COLOR_ID_AMBER>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&tlmm 30 GPIO_ACTIVE_LOW>;
++		};
++
++		led-3 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&tlmm 68 GPIO_ACTIVE_LOW>;
++		};
++
++		led-4 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&tlmm 61 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&prng {
++	status = "okay";
++};
++
++&blsp_dma {
++	status = "okay";
++};
++
++&blsp1_uart1 {
++	pinctrl-0 = <&serial_0_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++/* the CSR8811 BLE controller (BCSP) */
++&blsp1_uart2 {
++	pinctrl-0 = <&serial_1_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&blsp1_spi1 {
++	pinctrl-0 = <&spi_0_pins>;
++	pinctrl-names = "default";
++	cs-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <24000000>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "0:sbl1";
++				reg = <0x0 0x40000>;
++				read-only;
++			};
++
++			partition@40000 {
++				label = "0:mibib";
++				reg = <0x40000 0x20000>;
++				read-only;
++			};
++
++			partition@60000 {
++				label = "0:qsee";
++				reg = <0x60000 0x60000>;
++				read-only;
++			};
++
++			partition@c0000 {
++				label = "0:cdt";
++				reg = <0xc0000 0x10000>;
++				read-only;
++			};
++
++			partition@d0000 {
++				label = "0:ddrparams";
++				reg = <0xd0000 0x10000>;
++				read-only;
++			};
++
++			partition@e0000 {
++				label = "0:appsbl";
++				reg = <0xe0000 0x80000>;
++				read-only;
++			};
++
++			partition@160000 {
++				label = "0:appsblenv";
++				reg = <0x160000 0x10000>;
++
++				nvmem-layout {
++					compatible = "u-boot,env";
++				};
++			};
++
++			partition@170000 {
++				label = "0:art";
++				reg = <0x170000 0x10000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_art_0: macaddr@0 {
++						reg = <0x0 0x6>;
++					};
++
++					macaddr_art_6: macaddr@6 {
++						reg = <0x6 0x6>;
++					};
++
++					precal_art_1000: precal@1000 {
++						reg = <0x1000 0x2f20>;
++					};
++
++					precal_art_5000: precal@5000 {
++						reg = <0x5000 0x2f20>;
++					};
++				};
++			};
++
++			/* the stock firmware's two kernel slots */
++			partition@180000 {
++				label = "0:hlos";
++				reg = <0x180000 0x500000>;
++				read-only;
++			};
++
++			partition@680000 {
++				label = "0:hlos1";
++				reg = <0x680000 0x500000>;
++				read-only;
++			};
++
++			partition@b80000 {
++				label = "0:uconfig";
++				reg = <0xb80000 0x400000>;
++				read-only;
++			};
++
++			partition@f80000 {
++				label = "panic";
++				reg = <0xf80000 0x10000>;
++				read-only;
++			};
++
++			partition@f90000 {
++				label = "reserved0";
++				reg = <0xf90000 0x10000>;
++				read-only;
++			};
++
++			partition@fa0000 {
++				label = "reserved1";
++				reg = <0xfa0000 0x1060000>;
++				read-only;
++			};
++		};
++	};
++};
++
++&qpic_bam {
++	status = "okay";
++};
++
++&nand {
++	pinctrl-0 = <&nand_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++
++	nand@0 {
++		reg = <0>;
++		nand-ecc-strength = <4>;
++		nand-bus-width = <8>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			/* the stock firmware's first root slot */
++			partition@0 {
++				label = "ubi";
++				reg = <0x0 0x4000000>;
++			};
++
++			/*
++			 * The stock firmware's second root slot, its fallback.
++			 * Not labelled "rootfs2": kept out of OpenWrt's way.
++			 */
++			partition@4000000 {
++				label = "arista_rootfs2";
++				reg = <0x4000000 0x4000000>;
++				read-only;
++			};
++		};
++	};
++};
++
++&tlmm {
++	mdio_pins: mdio_pinmux {
++		mux_1 {
++			pins = "gpio6";
++			function = "mdio";
++			bias-pull-up;
++		};
++
++		mux_2 {
++			pins = "gpio7";
++			function = "mdc";
++			bias-pull-up;
++		};
++	};
++
++	serial_0_pins: serial_pinmux {
++		mux {
++			pins = "gpio16", "gpio17";
++			function = "blsp_uart0";
++			bias-disable;
++		};
++	};
++
++	serial_1_pins: serial1_pinmux {
++		mux {
++			pins = "gpio8", "gpio9", "gpio10", "gpio11";
++			function = "blsp_uart1";
++			bias-disable;
++		};
++	};
++
++	spi_0_pins: spi_0_pinmux {
++		pinmux {
++			function = "blsp_spi0";
++			pins = "gpio13", "gpio14", "gpio15";
++			bias-disable;
++		};
++
++		pinmux_cs {
++			function = "gpio";
++			pins = "gpio12";
++			bias-disable;
++			output-high;
++		};
++	};
++
++	nand_pins: nand_pins {
++		mux {
++			pins = "gpio53", "gpio55", "gpio56", "gpio57",
++				"gpio58", "gpio59", "gpio60", "gpio62",
++				"gpio63", "gpio64", "gpio65", "gpio66",
++				"gpio67", "gpio69";
++			function = "qpic";
++		};
++	};
++};
++
++&mdio {
++	pinctrl-0 = <&mdio_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&ethphy0 {
++	status = "disabled";
++};
++
++&ethphy1 {
++	reg = <0x19>;
++};
++
++&ethphy2 {
++	reg = <0x1a>;
++
++	leds {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		/* LAN2's; LAN1's LED is not driven by its PHY */
++		led@0 {
++			reg = <0>;
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <2>;
++			default-state = "keep";
++		};
++	};
++};
++
++&ethphy3 {
++	status = "disabled";
++};
++
++&ethphy4 {
++	status = "disabled";
++};
++
++&psgmiiphy {
++	reg = <0x1d>;
++};
++
++&gmac {
++	nvmem-cells = <&macaddr_art_0>;
++	nvmem-cell-names = "mac-address";
++	status = "okay";
++};
++
++&switch {
++	status = "okay";
++};
++
++/* labelled LAN1 (PoE) */
++&swport2 {
++	label = "lan1";
++	nvmem-cells = <&macaddr_art_0>;
++	nvmem-cell-names = "mac-address";
++	status = "okay";
++};
++
++/* labelled LAN2 */
++&swport3 {
++	label = "lan2";
++	nvmem-cells = <&macaddr_art_6>;
++	nvmem-cell-names = "mac-address";
++	status = "okay";
++};
++
++&wifi0 {
++	nvmem-cells = <&precal_art_1000>;
++	nvmem-cell-names = "pre-calibration";
++	qcom,ath10k-calibration-variant = "Arista-O105";
++	status = "okay";
++};
++
++&wifi1 {
++	nvmem-cells = <&precal_art_5000>;
++	nvmem-cell-names = "pre-calibration";
++	qcom,ath10k-calibration-variant = "Arista-O105";
++
++	/*
++	 * The O-105's FCC grant (PPQ-WP9333) has U-NII-2C only up to
++	 * 5700 MHz (channel 140) and no U-NII-4: leave out channel 144
++	 * and 169-177.
++	 */
++	ieee80211-freq-limit = <5170000 5710000>, <5735000 5835000>;
++	status = "okay";
++};
++
++&watchdog {
++	status = "okay";
++};
+diff --git a/target/linux/ipq40xx/image/generic.mk b/target/linux/ipq40xx/image/generic.mk
+index ad072a5402..e4f848a771 100644
+--- a/target/linux/ipq40xx/image/generic.mk
++++ b/target/linux/ipq40xx/image/generic.mk
+@@ -162,6 +162,18 @@ define Device/alfa-network_ap120c-ac
+ endef
+ TARGET_DEVICES += alfa-network_ap120c-ac
+ 
++define Device/arista_o-105
++	$(call Device/FitzImage)
++	$(call Device/UbiFit)
++	DEVICE_VENDOR := Arista
++	DEVICE_MODEL := O-105
++	SOC := qcom-ipq4019
++	BLOCKSIZE := 128k
++	PAGESIZE := 2048
++	DEVICE_PACKAGES := ipq-wifi-arista_o-105
++endef
++TARGET_DEVICES += arista_o-105
++
+ define Device/arista_w-118
+ 	$(call Device/FitzImage)
+ 	$(call Device/UbiFit)
+-- 
+2.43.0
+
