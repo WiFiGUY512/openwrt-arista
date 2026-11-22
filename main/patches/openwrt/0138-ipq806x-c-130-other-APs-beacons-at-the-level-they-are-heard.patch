@@ -1,0 +1,57 @@
+From 3f07b38d90d434de7b5bfc9406e098c17e92b14f Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 03:48:08 -0600
+Subject: [PATCH] ipq806x: c-130: other APs' beacons at the level they are
+ heard
+
+ath10k-ct adds 8 dB (2.4 GHz) or 12 dB (5 GHz) to each received beacon's
+level while its ofdm_peak_power_rssi debugfs switch is on, its default.
+So a scan on the C-130's two QCA9994s read other APs 8 to 12 dB louder
+than the QCA9882 scan card does, where airscan turns the switch off. It
+goes off for each of the C-130's radios when the radio appears (a driver
+reload turns it on again).
+
+Tested on a unit, from RAM (Qualcomm's firmware on the QCA9994s, 0137):
+passive 5 GHz scans of 22 networks on channels 36 to 161, four rounds on
+each radio. With the switch on, the card read 8 to 11 dB under the 5 GHz
+QCA9994 on every channel; with it off on both, they agree within 0 to
+3.5 dB (median per channel group: 36-48 +2.2, 52-64 +3.4, 100-144 +1.8,
+149-165 0.0 dB). With the CT firmware on the QCA9994s, the card read 10
+to 18 dB lower on channels 36-48 and 1 to 5 dB higher above them; that
+step went with 0137. The hotplug ran on a driver rebind.
+
+Port-local: not part of the device as its author has it.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ .../ieee80211/13-mojo-c-130-beacon-levels       | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+ create mode 100755 target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels
+
+diff --git a/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels
+new file mode 100755
+index 0000000..0ab694d
+--- /dev/null
++++ b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels
+@@ -0,0 +1,17 @@
++#!/bin/sh
++# Arista C-130: other APs' beacons at the level they are heard. ath10k-ct
++# adds 8 dB (2.4 GHz) or 12 dB (5 GHz) to every beacon's level while
++# ofdm_peak_power_rssi is on, its default, so a scan on the two QCA9994s read
++# other APs that much louder than the scan card does (airscan turns it off
++# there). A driver reload turns it back on: set it whenever a radio appears.
++[ "$ACTION" = add ] || exit 0
++. /lib/functions.sh
++[ "$(board_name)" = mojo,c-130 ] || exit 0
++f=/sys/kernel/debug/ieee80211/$DEVICENAME/ath10k/ofdm_peak_power_rssi
++# ath10k adds its debugfs files just after the radio
++for n in 1 2 3 4 5; do
++	[ -e "$f" ] && break
++	sleep 1
++done
++[ -w "$f" ] && echo 0 > "$f"
++exit 0
+-- 
+2.43.0
+
