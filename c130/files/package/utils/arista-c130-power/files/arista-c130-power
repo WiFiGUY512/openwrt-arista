@@ -1,0 +1,340 @@
+#!/bin/sh
+# arista-c130-power: the Arista C-130's PoE power policy, as Arista's own
+# system applies it (/sbin/8023af.sh, /etc/poe_prof.cfg), on the lines of
+# arista-c230-power.
+#
+# The C-130 has one PoE input, the PoE+ port (eth0). Its PoE controller sets
+# gpio15 to 1 on 802.3af and to 0 on 802.3at; gpio16 is 1 when a DC supply
+# is plugged in. 802.3at or a DC supply is full power (the C-130 draws 21.5 W
+# at most). On 802.3af without a DC supply (12.95 W), as on Arista's system:
+# both serving radios run on 1 of their 4 chains (mask 1, TX and RX) with
+# their transmit power capped at 15 dBm (Arista's TXPWR_*_MIN, 30 half-dB),
+# the second Ethernet port is taken down and its PHY's power cut (gpio8), and
+# the USB port's power is cut (gpio67, the usb-vbus regulator). The power LED
+# shows amber while the power is reduced. Arista also cuts the scan radio to
+# 1 chain; this leaves the scan radio alone.
+#
+# Without a DC supply, the power a switch reports by LLDP that it allocated
+# on eth0 (lldpd, Power via MDI TLV) decides its class instead of the pin,
+# as on Arista's system: 25 W or more is 802.3at, less 802.3af.
+#
+#	arista-c130-power status	what the inputs read, and what is applied
+#	arista-c130-power apply		read the inputs, apply the policy
+#	arista-c130-power radios	apply the radio caps again (after Wi-Fi restarts)
+#	arista-c130-power monitor	apply again whenever the inputs change
+
+STATE=/var/run/arista-c130-power
+VBUS=/sys/devices/platform/output-usb-vbus/state
+PHY_LED=eth0/2/0x19
+# uci writes are staged in a save directory of their own, so they never show
+# among anyone else's changes. A commit still takes what is staged in
+# /tmp/.uci too (uci reads both), so nothing is committed while someone has
+# changes to the same config staged there (others_staged).
+UCI="uci -q -t /var/run/arista-c130-power.uci"
+
+log() { logger -t arista-c130-power "$*"; }
+
+others_staged() { [ -n "$(uci -q changes $1)" ]; }
+
+opt() { uci -q get arista-c130-power.main.$1 || echo "$2"; }
+
+scan_section() { ubus call airscan status 2>/dev/null | jsonfilter -e '@.section' 2>/dev/null; }
+
+wifi_devices() { uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p"; }
+
+# the two QCA9994s (PCIe 0, 5 GHz; PCIe 1, 2.4 GHz), not the QCA9882 card
+serving() { # serving <section>
+	[ "$1" = "$(scan_section)" ] && return 1
+	case "$(uci -q get wireless.$1.path)" in
+	*/0000:01:00.0|*/0001:01:00.0) return 0 ;;
+	esac
+	return 1
+}
+
+tlmm_base() {
+	local c
+	for c in /sys/class/gpio/gpiochip*; do
+		[ "$(cat $c/label 2>/dev/null)" = 800000.pinmux ] && { cat $c/base; return; }
+	done
+}
+
+gpio() { # gpio <tlmm gpio>: its number in /sys/class/gpio, exported
+	local n=$(( $(tlmm_base) + $1 ))
+	[ -e /sys/class/gpio/gpio$n ] || echo $n > /sys/class/gpio/export 2>/dev/null
+	echo $n
+}
+
+pin() { # pin <tlmm gpio>: its level, as an input
+	local n=$(gpio $1)
+	[ "$(cat /sys/class/gpio/gpio$n/direction 2>/dev/null)" = in ] ||
+		echo in > /sys/class/gpio/gpio$n/direction 2>/dev/null
+	cat /sys/class/gpio/gpio$n/value 2>/dev/null
+}
+
+class() {
+	case "$1" in
+	1) echo 802.3af ;;
+	0) echo 802.3at ;;
+	*) echo none ;;
+	esac
+}
+
+lldp_mw() { # lldp_mw <port>: the power (mW) a switch allocated on it, by LLDP
+	local kv mw
+	if [ -n "$C130_POWER_LLDP" ]; then
+		# test hook: C130_POWER_LLDP=15400
+		mw=$C130_POWER_LLDP
+	else
+		command -v lldpcli > /dev/null || return 0
+		kv=$(lldpcli -f keyvalue show neighbors ports "$1" details 2>/dev/null)
+		echo "$kv" | grep -q "^lldp\.$1\.port\.power\.device-type=PSE$" || return 0
+		echo "$kv" | grep -q "^lldp\.$1\.port\.power\.enabled=yes$" || return 0
+		mw=$(echo "$kv" | sed -n "s/^lldp\.$1\.port\.power\.allocated=\([0-9]*\)$/\1/p" | head -1)
+	fi
+	[ "${mw:-0}" -gt 0 ] 2>/dev/null && echo $mw
+}
+
+mw_class() { # Arista's threshold (8023af.sh)
+	if [ $1 -ge 25000 ]; then echo 802.3at
+	else echo 802.3af
+	fi
+}
+
+read_inputs() {
+	PIN=$(pin 15)
+	POE=$(class $PIN) LLDP=
+	DC=0
+	[ "$(pin 16)" = 1 ] && DC=1
+	if [ $DC = 0 ] && [ "$(opt lldp 1)" = 1 ]; then
+		LLDP=$(lldp_mw eth0)
+		[ -n "$LLDP" ] && POE=$(mw_class $LLDP)
+	fi
+	if [ $DC = 0 ] && [ $POE = 802.3af ]; then
+		LEVEL=limited
+	else
+		LEVEL=full    # DC, 802.3at, or nothing readable: never degrade on a guess
+	fi
+	# test hook: act as on another supply (C130_POWER_LEVEL=limited|full)
+	[ -n "$C130_POWER_LEVEL" ] && LEVEL=$C130_POWER_LEVEL
+}
+
+# The USB port's power: the usb-vbus regulator (gpio67), off by default.
+# Cut on reduced power; what it was before comes back on full power.
+usb_set() { # on|off
+	[ -w $VBUS ] || return 0
+	if [ $1 = off ]; then
+		[ -e $STATE.usb-off ] && return 0
+		cat $VBUS > $STATE.usb-off
+		[ "$(cat $STATE.usb-off)" = enabled ] && echo disabled > $VBUS && log "USB port off"
+	elif [ -e $STATE.usb-off ]; then
+		[ "$(cat $STATE.usb-off)" = enabled ] && echo enabled > $VBUS && log "USB port on"
+		rm -f $STATE.usb-off
+	fi
+	return 0
+}
+
+# The second Ethernet port: down, then its PHY's power cut (gpio8 low, as
+# Arista's usb_ctrl); back on: power, then up again if it was up.
+eth1_set() { # on|off
+	[ -e /sys/class/net/eth1 ] || return 0
+	local n=$(gpio 8)
+	if [ $1 = off ]; then
+		[ -e $STATE.eth1-off ] && return 0
+		if ip link show eth1 | grep -q '[<,]UP[,>]'; then echo up; else echo down; fi > $STATE.eth1-off
+		ip link set eth1 down
+		echo out > /sys/class/gpio/gpio$n/direction
+		echo 0 > /sys/class/gpio/gpio$n/value
+		log "second Ethernet port off"
+	elif [ -e $STATE.eth1-off ]; then
+		echo out > /sys/class/gpio/gpio$n/direction
+		echo 1 > /sys/class/gpio/gpio$n/value
+		sleep 1
+		[ "$(cat $STATE.eth1-off)" = up ] && ip link set eth1 up
+		rm -f $STATE.eth1-off
+		log "second Ethernet port on"
+	fi
+	return 0
+}
+
+# The caps, on both serving radios; a lower txpower set in uci is kept.
+# mac80211.sh sets each radio's power again when Wi-Fi restarts, so this runs
+# again then (hotplug).
+radios_apply() {
+	local level=$(cat $STATE.level 2>/dev/null || echo full)
+	local cap=$(opt txpower 15)
+	local sec phy user
+	rm -f $STATE.caps.new
+	for sec in $(wifi_devices); do
+		serving $sec || continue
+		phy=$(iwinfo nl80211 phyname $sec 2>/dev/null)
+		[ -n "$phy" ] && [ -e /sys/class/ieee80211/$phy ] || continue
+		user=$(uci -q get wireless.$sec.txpower)
+		if [ $level = limited ] && [ "$(opt radios 1)" = 1 ]; then
+			[ -n "$user" ] && [ "$user" -le "$cap" ] 2>/dev/null && continue
+			iw phy $phy set txpower limit $((cap * 100)) && echo "$sec $phy $cap" >> $STATE.caps.new
+		elif grep -q "^$sec " $STATE.caps 2>/dev/null; then
+			# was capped: back to what the config says
+			if [ -n "$user" ]; then iw phy $phy set txpower fixed $((user * 100))
+			else iw phy $phy set txpower auto
+			fi
+		fi
+	done
+	mv -f $STATE.caps.new $STATE.caps 2>/dev/null || : > $STATE.caps
+}
+
+# The serving radios' chains. A radio's antennas can change only while it is
+# down, and Wi-Fi sets them from the config whenever it starts a radio, so
+# they go into the radio's config (txantenna/rxantenna) and Wi-Fi reloads
+# that radio; the beamformer's antennas go to 1 with them (hostapd's sounding
+# dimension). What a radio had before is kept in this package's config
+# (section 'chains') and put back on full power, unless the antennas were
+# changed in the meantime. A radio with antennas of its own in the config is
+# left alone. Runs from apply, and again from monitor while it waits for
+# changes someone else has staged to wireless or this package's config to be
+# committed or reverted. A Wi-Fi restart does not bring it back.
+chains_apply() { # chains_apply limited|full
+	local level=$1 mask=$(opt chains_mask 1) bfa=$(opt beamformer 1)
+	local sec saved tx rx bf wifi=0 own=0
+	if others_staged wireless || others_staged arista-c130-power; then
+		[ -e $STATE.chains-wait ] ||
+			log "changes to wireless or arista-c130-power are staged and not committed: the chains wait"
+		echo $level > $STATE.chains-wait
+		return 0
+	fi
+	rm -f $STATE.chains-wait
+	mkdir -p /var/run/arista-c130-power.uci
+	for sec in $(wifi_devices); do
+		serving $sec || continue
+		saved=$(uci -q get arista-c130-power.chains.$sec)
+		tx=$(uci -q get wireless.$sec.txantenna)
+		rx=$(uci -q get wireless.$sec.rxantenna)
+		bf=$(uci -q get wireless.$sec.beamformer_antennas)
+		if [ $level = limited ] && [ "$(opt chains 1)" = 1 ]; then
+			[ -n "$saved" ] && continue
+			case "${tx:-all} ${rx:-all}" in
+			"all all") ;;
+			*) log "$sec keeps the antennas it is configured with ($tx/$rx)"; continue ;;
+			esac
+			uci -q get arista-c130-power.chains > /dev/null || $UCI set arista-c130-power.chains=state
+			$UCI set arista-c130-power.chains.$sec="${tx:--} ${rx:--} ${bf:--}"
+			$UCI set wireless.$sec.txantenna=$mask
+			$UCI set wireless.$sec.rxantenna=$mask
+			[ -n "$bf" ] && [ "$bf" -le "$bfa" ] 2>/dev/null || $UCI set wireless.$sec.beamformer_antennas=$bfa
+			log "$sec: chains to mask $mask"
+			wifi=1 own=1
+		elif [ -n "$saved" ]; then
+			if [ "$tx" = "$mask" ] && [ "$rx" = "$mask" ]; then
+				set -- $saved
+				tx=$1 rx=$2 bf=${3:--}
+				if [ "$tx" = - ]; then $UCI delete wireless.$sec.txantenna; else $UCI set wireless.$sec.txantenna=$tx; fi
+				if [ "$rx" = - ]; then $UCI delete wireless.$sec.rxantenna; else $UCI set wireless.$sec.rxantenna=$rx; fi
+				if [ "$bf" = - ]; then $UCI delete wireless.$sec.beamformer_antennas
+				else $UCI set wireless.$sec.beamformer_antennas=$bf
+				fi
+				log "$sec: chains back to the configured antennas"
+				wifi=1
+			else
+				log "$sec: antennas changed since the reduction ($tx/$rx), kept"
+			fi
+			$UCI delete arista-c130-power.chains.$sec
+			own=1
+		fi
+	done
+	if [ $own = 1 ]; then
+		$UCI commit arista-c130-power
+		# the section goes once no radio is reduced
+		[ "$(uci -q show arista-c130-power.chains | wc -l)" = 1 ] &&
+			$UCI delete arista-c130-power.chains && $UCI commit arista-c130-power
+	fi
+	[ $wifi = 1 ] && $UCI commit wireless && wifi reload
+	return 0
+}
+
+# The power LED shows the level as on Arista's system: steady green at full
+# power, steady amber while the power is reduced. The green half is eth0's
+# PHY LED (0136: 0x200f lit, 0x200a dark), the amber half GPIO 31. Option led
+# '0' leaves it green. OpenWrt lights it green once the boot is done; this
+# runs after that.
+power_led() { # power_led full|limited
+	local a=/sys/class/leds/amber:power
+	[ "$(opt led 1)" = 1 ] || set -- full
+	command -v phytool > /dev/null || return 0
+	if [ $1 = limited ]; then
+		phytool write $PHY_LED 0x200a
+		[ -e $a ] && echo none > $a/trigger && cat $a/max_brightness > $a/brightness
+		echo amber > $STATE.led
+	else
+		[ -e $a ] && echo none > $a/trigger && echo 0 > $a/brightness
+		phytool write $PHY_LED 0x200f
+		echo green > $STATE.led
+	fi
+}
+
+apply() {
+	read_inputs
+	echo $LEVEL > $STATE.level
+	if [ "$(opt enabled 1)" != 1 ]; then
+		echo full > $STATE.level
+		usb_set on
+		eth1_set on
+		chains_apply full
+		radios_apply
+		power_led full
+		log "disabled: full power regardless (eth0 $POE, DC $DC)"
+		return
+	fi
+	log "power: $LEVEL (eth0 $POE, DC $DC)"
+	if [ $LEVEL = limited ] && [ "$(opt usb 1)" = 1 ]; then usb_set off; else usb_set on; fi
+	if [ $LEVEL = limited ] && [ "$(opt eth1 1)" = 1 ]; then eth1_set off; else eth1_set on; fi
+	chains_apply $LEVEL
+	radios_apply
+	power_led $LEVEL
+	{
+		echo "level=$LEVEL"
+		echo "poe=$POE"
+		echo "dc=$DC"
+	} > $STATE
+}
+
+# Read the inputs every 30 s; apply again once a new level has been read twice
+# in a row, so LLDP that arrives after boot, or a supply that changes, takes
+# effect without a flap on one odd reading.
+monitor() {
+	local seen= applied
+	while :; do
+		sleep $(opt interval 30)
+		[ "$(opt enabled 1)" = 1 ] || { seen=; continue; }
+		[ -e $STATE.chains-wait ] && chains_apply "$(cat $STATE.chains-wait)"
+		read_inputs
+		applied=$(cat $STATE.level 2>/dev/null)
+		if [ "$LEVEL" = "$applied" ]; then
+			seen=
+		elif [ "$LEVEL" = "$seen" ]; then
+			apply
+			seen=
+		else
+			seen=$LEVEL
+		fi
+	done
+}
+
+status() {
+	read_inputs
+	echo "eth0 (PoE+): $POE (gpio15 $PIN${LLDP:+, LLDP $LLDP mW allocated})"
+	echo "DC supply: $([ $DC = 1 ] && echo yes || echo no)"
+	echo "power: $LEVEL (applied: $(cat $STATE.level 2>/dev/null || echo nothing yet))"
+	echo "USB port power: $(cat $VBUS 2>/dev/null || echo unknown)$([ -e $STATE.usb-off ] && echo ', cut by the policy')"
+	echo "second Ethernet port: $([ -e $STATE.eth1-off ] && echo 'off (PHY power cut)' || echo on)"
+	echo "power LED: $(cat $STATE.led 2>/dev/null || echo not set)"
+	[ -s $STATE.caps ] && sed 's/^\(.*\) \(.*\) \(.*\)$/radio \1 (\2): capped at \3 dBm/' $STATE.caps
+	uci -q show arista-c130-power.chains | sed -n "s/^arista-c130-power\.chains\.\([^=]*\)=.*/radio \1: chains reduced to mask $(opt chains_mask 1)/p"
+	return 0
+}
+
+case "$1" in
+apply) apply ;;
+radios) radios_apply ;;
+monitor) monitor ;;
+status|"") status ;;
+*) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
