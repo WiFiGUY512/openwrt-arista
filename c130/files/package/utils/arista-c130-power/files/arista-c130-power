@@ -186,7 +186,11 @@ radios_apply() {
 # down, and Wi-Fi sets them from the config whenever it starts a radio, so
 # they go into the radio's config (txantenna/rxantenna) and Wi-Fi reloads
 # that radio; the beamformer's antennas go to 1 with them (hostapd's sounding
-# dimension). What a radio had before is kept in this package's config
+# dimension). Wi-Fi builds hostapd's HT and VHT capabilities from the radio
+# as it was before the antennas are set, and offers TX STBC, which needs two
+# chains: on a single chain hostapd refuses to start ("Driver does not
+# support configured HT capability [TX-STBC]"), so tx_stbc and tx_stbc_2by1
+# go to 0 with it. What a radio had before is kept in this package's config
 # (section 'chains') and put back on full power, unless the antennas were
 # changed in the meantime. A radio with antennas of its own in the config is
 # left alone. Runs from apply, and again from monitor while it waits for
@@ -194,7 +198,8 @@ radios_apply() {
 # committed or reverted. A Wi-Fi restart does not bring it back.
 chains_apply() { # chains_apply limited|full
 	local level=$1 mask=$(opt chains_mask 1) bfa=$(opt beamformer 1)
-	local sec saved tx rx bf wifi=0 own=0
+	local sec saved tx rx bf st st2 wifi=0 own=0 one=0
+	[ $(( mask & (mask - 1) )) = 0 ] && one=1
 	if others_staged wireless || others_staged arista-c130-power; then
 		[ -e $STATE.chains-wait ] ||
 			log "changes to wireless or arista-c130-power are staged and not committed: the chains wait"
@@ -209,6 +214,8 @@ chains_apply() { # chains_apply limited|full
 		tx=$(uci -q get wireless.$sec.txantenna)
 		rx=$(uci -q get wireless.$sec.rxantenna)
 		bf=$(uci -q get wireless.$sec.beamformer_antennas)
+		st=$(uci -q get wireless.$sec.tx_stbc)
+		st2=$(uci -q get wireless.$sec.tx_stbc_2by1)
 		if [ $level = limited ] && [ "$(opt chains 1)" = 1 ]; then
 			[ -n "$saved" ] && continue
 			case "${tx:-all} ${rx:-all}" in
@@ -216,20 +223,28 @@ chains_apply() { # chains_apply limited|full
 			*) log "$sec keeps the antennas it is configured with ($tx/$rx)"; continue ;;
 			esac
 			uci -q get arista-c130-power.chains > /dev/null || $UCI set arista-c130-power.chains=state
-			$UCI set arista-c130-power.chains.$sec="${tx:--} ${rx:--} ${bf:--}"
+			$UCI set arista-c130-power.chains.$sec="${tx:--} ${rx:--} ${bf:--} ${st:--} ${st2:--}"
 			$UCI set wireless.$sec.txantenna=$mask
 			$UCI set wireless.$sec.rxantenna=$mask
 			[ -n "$bf" ] && [ "$bf" -le "$bfa" ] 2>/dev/null || $UCI set wireless.$sec.beamformer_antennas=$bfa
+			if [ $one = 1 ]; then
+				$UCI set wireless.$sec.tx_stbc=0
+				$UCI set wireless.$sec.tx_stbc_2by1=0
+			fi
 			log "$sec: chains to mask $mask"
 			wifi=1 own=1
 		elif [ -n "$saved" ]; then
 			if [ "$tx" = "$mask" ] && [ "$rx" = "$mask" ]; then
 				set -- $saved
-				tx=$1 rx=$2 bf=${3:--}
+				tx=$1 rx=$2 bf=${3:--} st=${4:--} st2=${5:--}
 				if [ "$tx" = - ]; then $UCI delete wireless.$sec.txantenna; else $UCI set wireless.$sec.txantenna=$tx; fi
 				if [ "$rx" = - ]; then $UCI delete wireless.$sec.rxantenna; else $UCI set wireless.$sec.rxantenna=$rx; fi
 				if [ "$bf" = - ]; then $UCI delete wireless.$sec.beamformer_antennas
 				else $UCI set wireless.$sec.beamformer_antennas=$bf
+				fi
+				if [ "$st" = - ]; then $UCI delete wireless.$sec.tx_stbc; else $UCI set wireless.$sec.tx_stbc=$st; fi
+				if [ "$st2" = - ]; then $UCI delete wireless.$sec.tx_stbc_2by1
+				else $UCI set wireless.$sec.tx_stbc_2by1=$st2
 				fi
 				log "$sec: chains back to the configured antennas"
 				wifi=1
