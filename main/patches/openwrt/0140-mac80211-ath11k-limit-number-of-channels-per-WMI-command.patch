@@ -1,0 +1,130 @@
+From 4d95b42fe8ebffe154832c544c482730c66c1c63 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 10:11:23 -0600
+Subject: [PATCH] mac80211: ath11k: limit number of channels per WMI command
+
+B175. The Arista C-460's QCN9074 scan radio covers 2.4, 5 and 6 GHz at
+once. On the public WLAN.HK.2.7.0.1 and 2.9.0.1 builds it stops
+answering WMI as soon as its first interface starts: every scan and
+stats request fails with -110 and a vdev delete times out. 0129 pins it
+to WLAN.HK.2.5.0.1 for that.
+
+ath11k sizes its WMI_SCAN_CHAN_LIST commands from the maximum message
+length the firmware reports: 4088 bytes with QCN9074 2.9.0.1, 2040 with
+a 2.5 build that works. The host's WMI command pipe has 2048-byte
+buffers. A tri-band radio's 98 or 99 channels then go out as one
+command (2764 bytes for 98), where a build that reports 2040 gets
+72 + 26, and the firmware goes silent after it.
+
+ath11k/989 limits a command to 58 channels, the firmware interface's
+own limit and what mainline ath12k has done since d518b2d601ac ("wifi:
+ath12k: limit number of channels per WMI command"). Run from RAM on a
+tri-band scan radio on 2.9.0.1: the list goes out as 58 + 40, the radio
+scans all three bands, runs a monitor interface and ran airscan for
+9.5 minutes with no error. Run on the C-460's scan radio from RAM on
+2026-11-22 with the stock 2.9.0.1-02175 files: the list goes out as
+58 + 41 and the radio scans all three bands, so 0129's pin to 2.5.0.1
+is no longer needed. For upstream. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-mythos-5-2
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...t-number-of-channels-per-WMI-command.patch | 72 +++++++++++++++++++
+ 2 files changed, 73 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath11k/989-wifi-ath11k-limit-number-of-channels-per-WMI-command.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 9327fcaa9e..cd5fd77771 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=43
++PKG_RELEASE:=44
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/989-wifi-ath11k-limit-number-of-channels-per-WMI-command.patch b/package/kernel/mac80211/patches/ath11k/989-wifi-ath11k-limit-number-of-channels-per-WMI-command.patch
+new file mode 100644
+index 0000000000..fd6af48752
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/989-wifi-ath11k-limit-number-of-channels-per-WMI-command.patch
+@@ -0,0 +1,72 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Sun, 22 Nov 2026 10:05:43 -0600
++Subject: [PATCH] wifi: ath11k: limit number of channels per WMI command
++
++ath11k_wmi_send_scan_chan_list_cmd() splits the channel list over as
++many WMI_SCAN_CHAN_LIST_CMDID commands as it takes, and sizes them from
++the maximum message length the firmware reports for the WMI service at
++HTC connect. QCN9074 firmware WLAN.HK.2.9.0.1 reports 4088 bytes there,
++where the IPQ8074's WLAN.HK.2.9.0.1 and a vendor's WLAN.HK.2.5 build
++for the QCN9074 report 2040. The host sets up the WMI command pipe with
++2048-byte buffers either way (CE3 in ath11k_host_ce_config_qcn9074 and
++in the target CE configuration).
++
++A list of up to 72 channels is sent the same with both, so a
++single-band radio does not notice. A QCN9074 radio whose board data
++enables 2.4, 5 and 6 GHz at once has 98 or 99 channels in the US, and
++with 4088 the whole list goes out as one command, of 2764 bytes for 98:
++
++  ath11k_pci 0001:01:00.0: wmi no.of chan = 98 len = 2764 pdev_id = 1 num_sends = 0
++
++After that the firmware never answers a WMI command again, and nothing
++can be started on the radio:
++
++  ath11k_pci 0001:01:00.0: failed to start hw scan: -110
++  ath11k_pci 0001:01:00.0: failed to request fw stats: -110
++  ath11k_pci 0001:01:00.0: Timeout in receiving vdev delete response
++  ath11k_pci 0001:01:00.0: failed to delete vdev 0: -110
++
++The firmware does not crash and MHI stays in mission mode. With the
++firmware that reports 2040 the same list is sent as 72 + 26 channels
++and the radio works. Seen on the Arista C-460's scan radio with the
++public WLAN.HK.2.7.0.1 and 2.9.0.1 builds; WLAN.HK.2.5.0.1 works there.
++
++The firmware interface allows 58 channels in one command
++(WMI_MAX_NUM_CHAN_PER_WMI_CMD in fw-api), and ath12k has had that limit
++since commit d518b2d601ac ("wifi: ath12k: limit number of channels per
++WMI command"), for the same kind of hang. Add it to ath11k. A 98-channel
++list is then sent as 58 + 40.
++
++Fixes: bff621fd113f ("ath11k: Send multiple scan_chan_list messages if required")
++
++Assisted-by: Claude:claude-mythos-5-2
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++--- a/drivers/net/wireless/ath/ath11k/wmi.c
+++++ b/drivers/net/wireless/ath/ath11k/wmi.c
++@@ -2585,10 +2585,8 @@ int ath11k_wmi_send_scan_chan_list_cmd(s
++ 		max_chan_limit = (wmi->wmi_ab->max_msg_len[ar->pdev_idx] - len) /
++ 			sizeof(*chan_info);
++ 
++-		if (chan_list->nallchans > max_chan_limit)
++-			num_send_chans = max_chan_limit;
++-		else
++-			num_send_chans = chan_list->nallchans;
+++		num_send_chans = min3(chan_list->nallchans, max_chan_limit,
+++				      ATH11K_WMI_MAX_NUM_CHAN_PER_CMD);
++ 
++ 		chan_list->nallchans -= num_send_chans;
++ 		len += sizeof(*chan_info) * num_send_chans;
++--- a/drivers/net/wireless/ath/ath11k/wmi.h
+++++ b/drivers/net/wireless/ath/ath11k/wmi.h
++@@ -66,6 +66,9 @@ struct wmi_tlv {
++ 
++ #define WMI_APPEND_TO_EXISTING_CHAN_LIST_FLAG 1
++ 
+++/* each WMI cmd can hold 58 channel entries at most */
+++#define ATH11K_WMI_MAX_NUM_CHAN_PER_CMD	58
+++
++ #define MAX_WMI_UTF_LEN 252
++ #define WMI_BA_MODE_BUFFER_SIZE_256  3
++ /*
+-- 
+2.43.0
+
