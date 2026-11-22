@@ -20,7 +20,8 @@ What this port adds on top: 0135 (the PoE port is the AP's LAN with a DHCP
 client, as on the other models; his device makes it a router's WAN), 0136
 (steady LEDs, as Arista's firmware has them, and USB storage in the image),
 0137 (Qualcomm's firmware for the QCA9994s: 512 clients a radio), 0138
-(other APs' beacons at the level they are heard), Arista's PoE power policy
+(other APs' beacons at the level they are heard), 0139 (Qualcomm's firmware
+for the scan card: it hears every network around), Arista's PoE power policy
 (`arista-c130-power`), airscan and dfs-look on the scan card, and the
 network installer's C-130 path.
 
@@ -44,7 +45,9 @@ Seen working on a unit unless marked otherwise.
   tmn505's `Mojo-C-130` board data, on Qualcomm's own firmware
   (10.4-3.9.0.2-00157): 512 clients each, as Arista specifies (the CT
   firmware stops near 80). The QCA9882 card (PCIe 2) at 2x2 on 2.4 and
-  5 GHz, on the CT firmware, with its calibration from the card itself.
+  5 GHz, on Qualcomm's own firmware (10.2.4-1.0-00047), with its
+  calibration from the card itself. All three run Qualcomm's newest public
+  firmware for their chip.
   The radios' MAC addresses are Arista's own (from ART). On a unit: access
   points on 5 GHz (VHT80) and 2.4 GHz, and "AP mode: 512" on both
   QCA9994s (not yet with that many clients).
@@ -52,8 +55,10 @@ Seen working on a unit unless marked otherwise.
   the C-260 and W-118: spectral sweeps on 2.4 and 5 GHz, the BSS and client
   surveys (`ubus call airscan …`, LuCI's airscan pages). No Bluetooth survey:
   the C-130 has no controller. Its 5 GHz levels and the 5 GHz QCA9994's
-  agree within 3.5 dB on every channel. On a unit: it starts by itself and
-  takes the card (the image booted from RAM).
+  agree within 3.5 dB on every channel. On Qualcomm's firmware a scan lists
+  every network around (45 here; the CT firmware listed about 26, a
+  different 26 each time). On a unit: it starts by itself and takes the
+  card, and a DFS pre-check on 52-64 ran its 60 s check and held the block.
 - **dfs-look** on the 5 GHz radio, with airscan's looks. On a unit (`-n`).
 - **Ethernet.** The PoE+ port (eth0, the label MAC) is in `br-lan`, which
   takes its address by DHCP; the second port (eth1, the next lower MAC) is in
@@ -105,6 +110,6 @@ files/package/utils/arista-c130-power/   Arista's PoE power policy
 ```
 
 The device and this port's changes to it are in
-`../main/patches/openwrt/` (0134-0138); airscan is
+`../main/patches/openwrt/` (0134-0139); airscan is
 in `../c260/files/` and `../c360/files/` (the same package), dfs-look in
 `../main/files/`.
