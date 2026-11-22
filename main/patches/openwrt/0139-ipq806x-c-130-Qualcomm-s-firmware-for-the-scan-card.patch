@@ -1,0 +1,48 @@
+From c1973d1214907dc47ecf7df48acd735065c9d0fd Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 09:45:16 -0600
+Subject: [PATCH] ipq806x: c-130: Qualcomm's firmware for the scan card
+
+The C-130's QCA9882 scan card ran the CT firmware (10.1-ct-8x-__fW-023),
+and with it each passive scan listed about 26 of the 45 or so networks
+around: which ones it left out changed from scan to scan, strong ones
+included (a -9 dBm AP once, four SSIDs of one radio at -43 dBm another
+time).
+
+Qualcomm's own QCA988X firmware (10.2.4-1.0-00047, from linux-firmware;
+its newest public build for the chip) hears all of them. So the C-130
+takes ath10k-firmware-qca988x in place of the CT build, as it took
+ath10k-firmware-qca9984 for its QCA9994s.
+
+Tested on a unit, the firmware file bound over the image's (RAM only),
+CT, Qualcomm, CT again: passive scans listed 26, then 45 and 46, then 26
+and 26 networks; every network the CT firmware listed is in Qualcomm's
+list, its level within -2 to +7 dB (median +1 dB on both bands). The
+spectral sweep reads the same (32 windows; the noise floor and the busy
+share differ by 0 at the median), and monitor capture sees the same
+clients (59 and 61).
+
+Port-local: not part of the device as its author has it.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ target/linux/ipq806x/image/generic.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
+index bc8194a..b5ebe79 100644
+--- a/target/linux/ipq806x/image/generic.mk
++++ b/target/linux/ipq806x/image/generic.mk
+@@ -356,7 +356,7 @@ define Device/mojo_c-130
+ 	DEVICE_ALT1_VENDOR := WatchGuard
+ 	DEVICE_ALT1_MODEL := AP420
+ 	DEVICE_DTS_CONFIG := config@2
+-	DEVICE_PACKAGES := ath10k-firmware-qca988x-ct ath10k-firmware-qca9984 \
++	DEVICE_PACKAGES := ath10k-firmware-qca988x ath10k-firmware-qca9984 \
+ 		kmod-regulator-userspace-consumer
+ 	SOC := qcom-ipq8068
+ 	BLOCKSIZE := 128k
+-- 
+2.43.0
+
