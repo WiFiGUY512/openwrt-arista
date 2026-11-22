@@ -1,0 +1,51 @@
+From 9343776330e0c81e7e5716d3625a04923b01a0a1 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 02:49:28 -0600
+Subject: [PATCH] ipq806x: c-130: Qualcomm's firmware for the QCA9994s, 512
+ stations
+
+The C-130's two QCA9994 radios took 32 stations each at most: ath10k-ct's
+default for 10.4 firmware without peer caching. Arista's firmware allows
+512 per radio.
+
+The CT firmware (10.4b-ct-9984-fW-14) cannot be raised far: through its
+fwcfg file, 96 peers (80 stations) boots with 1.9 KiB of the firmware's
+SRAM left, and 128 or 144 peers do not boot at all ("wmi unified ready
+event not received"). Qualcomm's own firmware for the QCA9984/QCA9994
+(10.4-3.9.0.2-00157, from linux-firmware) caches peers in host memory
+(WMI_SERVICE_PEER_CACHING), and ath10k-ct then sets 528 peers and 512
+stations, as ath10k does with it.
+
+So the C-130 takes ath10k-firmware-qca9984 in place of the CT build. Its
+QCA9882 scan card keeps the CT firmware.
+
+Tested on a unit, from RAM (the firmware file bound over the image's):
+both radios report "Maximum associated stations in AP mode: 512"; a test
+AP on 5 GHz (channel 149, VHT80) took a client, passed data and reported
+its TX and RX rates; the noise floor reads as with the CT firmware
+(-104 dBm on channel 149); about 330 MiB of memory stays free.
+
+Port-local: not part of the device as its author has it.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ target/linux/ipq806x/image/generic.mk | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
+index 3858caf..bc8194a 100644
+--- a/target/linux/ipq806x/image/generic.mk
++++ b/target/linux/ipq806x/image/generic.mk
+@@ -356,7 +356,7 @@ define Device/mojo_c-130
+ 	DEVICE_ALT1_VENDOR := WatchGuard
+ 	DEVICE_ALT1_MODEL := AP420
+ 	DEVICE_DTS_CONFIG := config@2
+-	DEVICE_PACKAGES := ath10k-firmware-qca988x-ct ath10k-firmware-qca9984-ct \
++	DEVICE_PACKAGES := ath10k-firmware-qca988x-ct ath10k-firmware-qca9984 \
+ 		kmod-regulator-userspace-consumer
+ 	SOC := qcom-ipq8068
+ 	BLOCKSIZE := 128k
+-- 
+2.43.0
+
