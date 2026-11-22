@@ -265,7 +265,7 @@ of the bridge (the port tools do). Upgrades keep a unit's own settings.
     recovered from its AR8033: about 0.5% of sent frames lost at any rate
     (TCP out 650 Mbit/s). With the TX parent: 943 Mbit/s, no retransmits,
     0 of 100000 full-size pings lost. For upstream.
-  - 0134-0136: the C-130. 0134 is Tomasz Maciej Nowak's (tmn505)
+  - 0134-0138: the C-130. 0134 is Tomasz Maciej Nowak's (tmn505)
     `ipq806x: add Mojo/Arista C-130` as his tree has it
     ([tmn505/openwrt](https://github.com/tmn505/openwrt), branch
     `watchguard`, 4d8dc61995e3), unchanged in code, its message shortened;
@@ -277,6 +277,15 @@ of the bridge (the port tools do). Upgrades keep a unit's own settings.
     blinked for traffic), and the green power LED, the PoE port's AR8033
     PHY LED, set through the PHY's LED override register by phytool
     (0x200a in preinit, 0x200f when the boot is done).
+    0137, local: Qualcomm's firmware (10.4-3.9.0.2-00157, linux-firmware)
+    for the two QCA9994s in place of the CT build, for 512 stations a
+    radio as Arista's firmware takes (the CT firmware runs out of its own
+    RAM near 80; Qualcomm's caches peers in host memory); the QCA9882 scan
+    card keeps the CT firmware. 0138, local: ath10k-ct's beacon level boost
+    (ofdm_peak_power_rssi, +8 dB at 2.4 GHz, +12 dB at 5 GHz) off on each
+    of the C-130's radios, as airscan has it on the scan card, so the two
+    5 GHz receivers read other APs within 0-3.5 dB of each other on every
+    channel.
   - Regenerated 2026-10-19 by replaying the pull requests' heads onto the
     pinned main (C-360 685d83f8, C-260 fe81f185, W-318 91b2c345, trim
     3a0b0a79, W-118 d41cbf7d).

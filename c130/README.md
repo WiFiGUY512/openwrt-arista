@@ -19,8 +19,10 @@ is `mojo,c-130`, as his device has them, not `arista_...`.
 What this port adds on top: 0135 (the PoE port is the AP's LAN with a DHCP
 client, as on the other models; his device makes it a router's WAN), 0136
 (steady LEDs, as Arista's firmware has them, and USB storage in the image),
-airscan and dfs-look on the scan card, and the network installer's C-130
-path.
+0137 (Qualcomm's firmware for the QCA9994s: 512 clients a radio), 0138
+(other APs' beacons at the level they are heard), Arista's PoE power policy
+(`arista-c130-power`), airscan and dfs-look on the scan card, and the
+network installer's C-130 path.
 
 OpenWrt main only: `main/build-main.sh ipq806x DIR` (target ipq806x, kernel
 6.18, in an OpenWrt directory of its own; `../main/README.md`). There is no
@@ -39,15 +41,19 @@ Seen working on a unit unless marked otherwise.
   with its settings kept (2026-11-21).
 - **All three radios** (ath10k-ct). The 5 GHz QCA9994 (PCIe 0) and the 2.4
   GHz QCA9994 (PCIe 1) at 4x4, with their pre-calibration from ART and
-  tmn505's `Mojo-C-130` board data; the QCA9882 card (PCIe 2) at 2x2 on 2.4
-  and 5 GHz with its calibration from the card itself. The radios' MAC
-  addresses are Arista's own (from ART). On a unit: access points on
-  5 GHz (VHT80) and 2.4 GHz.
+  tmn505's `Mojo-C-130` board data, on Qualcomm's own firmware
+  (10.4-3.9.0.2-00157): 512 clients each, as Arista specifies (the CT
+  firmware stops near 80). The QCA9882 card (PCIe 2) at 2x2 on 2.4 and
+  5 GHz, on the CT firmware, with its calibration from the card itself.
+  The radios' MAC addresses are Arista's own (from ART). On a unit: access
+  points on 5 GHz (VHT80) and 2.4 GHz, and "AP mode: 512" on both
+  QCA9994s (not yet with that many clients).
 - **The scanning radio**: airscan on the QCA9882 (PCI 0002:01:00.0), as on
   the C-260 and W-118: spectral sweeps on 2.4 and 5 GHz, the BSS and client
   surveys (`ubus call airscan …`, LuCI's airscan pages). No Bluetooth survey:
-  the C-130 has no controller. On a unit: it starts by itself and takes the
-  card (the image booted from RAM).
+  the C-130 has no controller. Its 5 GHz levels and the 5 GHz QCA9994's
+  agree within 3.5 dB on every channel. On a unit: it starts by itself and
+  takes the card (the image booted from RAM).
 - **dfs-look** on the 5 GHz radio, with airscan's looks. On a unit (`-n`).
 - **Ethernet.** The PoE+ port (eth0, the label MAC) is in `br-lan`, which
   takes its address by DHCP; the second port (eth1, the next lower MAC) is in
@@ -67,6 +73,15 @@ Seen working on a unit unless marked otherwise.
 - **USB 2.0**: the port's power (GPIO 67) is off by default, as on Arista's
   firmware; `echo enabled > /sys/devices/platform/output-usb-vbus/state`
   turns it on. USB storage (FAT) is in the image. On a unit: a USB stick.
+- **Arista's PoE power policy** (`arista-c130-power`, `/etc/config/arista-c130-power`):
+  on 802.3af without a DC supply (the PoE controller's pin, or a switch's
+  LLDP allocation under 25 W) both serving radios run on 1 of their 4
+  chains at 15 dBm, the second Ethernet port goes down with its PHY's
+  power, the USB port's power is cut and the power LED shows amber, as on
+  Arista's firmware; on 802.3at or DC everything runs at full power. It
+  leaves the scan radio alone. On a unit (from RAM): reduced on a switch's
+  LLDP allocation of 14.9 W, and back to full; the 802.3af pin itself not
+  yet seen on an 802.3af supply.
 - **fw_printenv / fw_setenv** on `0:appsblenv`.
 - **The console**: the RJ-45 port, Cisco pinout, 115200 8N1. U-Boot stops on
   `s6.D5r4Gnb89ZEWSW6Kq.`, and OpenWrt's initramfs starts from RAM by TFTP
@@ -74,26 +89,22 @@ Seen working on a unit unless marked otherwise.
 
 ## What doesn't (yet)
 
-- **32 clients per radio** at most: ath10k's default for the QCA9994's
-  firmware; Arista specifies 512.
-- **The scan card's 5 GHz levels** read 10-18 dB low on channels 36-48
-  against the 5 GHz radio, and close elsewhere; which one is right is not yet
-  known.
-- **No PoE power policy**: on 802.3af Arista's firmware turns USB and the
-  second port off and cuts the radios; OpenWrt runs everything at full power.
-  Use 802.3at or DC.
-- **U-Boot's network after a restart from OpenWrt**: in 2 of 8 restarts on
-  the lab unit it passed no traffic until the AP was powered off and on
-  (every cold start worked). OpenWrt's own Ethernet is not affected.
+- **U-Boot's network** (Arista's U-Boot, not changed here): U-Boot takes
+  the PoE+ port's speed in its first 2 seconds, and on about 1 boot in 3 the
+  link to the switch comes up later than that, so U-Boot passes no traffic.
+  `ethspeed 5 autoneg` at its prompt sets the port up again (`BY-HAND.md`).
+  The installer's network boot does not send it yet. OpenWrt's own Ethernet
+  is not affected.
 - The installer's switch back to Arista has not yet been run on a unit.
 
 ## In this directory
 
 ```
 README.md, INSTALL.md, BY-HAND.md
+files/package/utils/arista-c130-power/   Arista's PoE power policy
 ```
 
 The device and this port's changes to it are in
-`../main/patches/openwrt/` (0134-0136); airscan is
+`../main/patches/openwrt/` (0134-0138); airscan is
 in `../c260/files/` and `../c360/files/` (the same package), dfs-look in
 `../main/files/`.

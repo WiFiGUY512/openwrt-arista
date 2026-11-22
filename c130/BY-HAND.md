@@ -39,22 +39,26 @@ meanwhile: its boot saves the U-Boot environment every time.
 At `(IPQ) #` (`setenv` without `saveenv` changes nothing in flash):
 
 ```
+ethspeed 5 autoneg
 setenv autoload no; dhcp
 setenv serverip <TFTP server>
 tftpboot 0x44000000 openwrt-ipq806x-generic-mojo_c-130-initramfs-fit-uImage.itb
 bootm 0x44000000
 ```
 
+`ethspeed 5 autoneg` sets U-Boot's PoE+ port up again at 1 Gb/s (5 is
+U-Boot's number for that port's PHY). U-Boot takes the port's speed once,
+in the first 2 seconds after it starts, and the PHY starts over on every
+restart: when the link to the switch is slower to come up than that,
+U-Boot's network passes nothing until it is set up again (on the lab unit
+about 1 boot in 3, cold or warm; `ethspeed` brought every one back, and
+does no harm when the network already works). On a switch port that runs
+at 100 Mb/s it would be `ethspeed 5 100` (not tried).
+
 `dhcp` gives U-Boot an address on the PoE+ port (or `setenv ipaddr <AP
 address>` instead). The image's own configuration (`config@2`) and command
-line are used. If U-Boot's network passes nothing (`dhcp` gets no answer,
-`tftpboot` prints only `T`), and the AP was restarted from a running
-OpenWrt, power it off and on (unplug PoE) and stop U-Boot again. On the
-lab unit 2 of 8 such restarts left U-Boot's network dead, U-Boot's own
-`reset` did not bring it back, and every cold start (3 of 3) worked. To
-boot from the network, start the AP from power rather than from a running
-OpenWrt. OpenWrt takes its address by DHCP on the PoE+ port; root logs
-in without a password.
+line are used. OpenWrt takes its address by DHCP on the PoE+ port; root
+logs in without a password.
 
 ## 3. Back up
 
