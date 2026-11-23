@@ -1,0 +1,130 @@
+From 361f511a166217ea0795ac796d4f355d915423f2 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 23 Nov 2026 10:29:30 -0600
+Subject: [PATCH] mac80211: ath11k: don't send the probe request OUI to IPQ6018
+
+B173. IPQ6018's current public firmware, WLAN.HK.2.7.0.1-02409,
+asserts when an AP vdev is deleted if the chip's other radio was
+started while that vdev existed. Most Wi-Fi reloads on a W-318 or a
+C-200 did both, and a failed recovery then took the kernel down. The
+faulting address is the OUI that ath11k sends with
+WMI_SCAN_PROB_REQ_OUI at every radio start, plus 8.
+
+ath11k/993 leaves that command out on IPQ6018, and with it random
+address scans, which only a station uses. With the command sent, a
+W-318 on 02409 asserted at 8 of 11 AP teardowns. The same skip as a
+test switch in 224's driver gave 0 asserts in 17 teardowns, 11 of
+them in the trigger condition. With 993 itself, run from RAM on a
+W-318 and a C-200 (each with its own board data), each unit went
+through 10 teardowns, 7 in the trigger condition, with 0 asserts. The
+IPQ6018 radios lost only the random address scan feature, and the
+W-318's QCN9074 kept it.
+
+WLAN.HK.2.5.0.1-03982, which ath11k-firmware-ipq6018 still installs,
+takes the command without trouble, so on its own this patch only
+gives up random address scans on these radios. It is what lets them
+move to 02409, in a separate patch after a 2.4 GHz test. Bump
+PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...end-the-probe-request-OUI-to-IPQ6018.patch | 72 +++++++++++++++++++
+ 2 files changed, 73 insertions(+), 1 deletion(-)
+ create mode 100755 package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index d3343b1..b4223ee 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=46
++PKG_RELEASE:=47
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch b/package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch
+new file mode 100755
+index 0000000..8f7a3bb
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch
+@@ -0,0 +1,72 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Mon, 23 Nov 2026 10:29:29 -0600
++Subject: [PATCH] wifi: ath11k: don't send the probe request OUI to IPQ6018
++
++IPQ6018 firmware WLAN.HK.2.7.0.1-02409, the build in linux-firmware,
++asserts when an AP vdev is deleted after the chip's other radio was
++started while that vdev existed. Every Wi-Fi reload does both, so with
++this firmware a reload can take the radios down: the q6 asserts, always
++at PC 0x4acdd5cc with BADVA 0x00e4d12c in the thread of the radio being
++torn down, and recovery asserts again. On a W-318 it asserted at 8 of
++11 AP teardowns, with the board's own board data and with Qualcomm's,
++and on a C-200 at the first one.
++
++The faulting address is the OUI the driver sends with
++WMI_SCAN_PROB_REQ_OUI at every radio start (e4:d1:24 on these boards),
++plus 8. Without that command the same firmware went through 17 AP
++teardowns on the W-318 with no assert, 11 of them in the condition
++above, and with this change 10 each on a W-318 and a C-200, 7 of
++them in that condition. WLAN.HK.2.5.0.1-03982 takes the command
++without trouble.
++
++The command sets the OUI of probe requests sent from a random address,
++which only a station's scans use. Don't send it to IPQ6018, and don't
++advertise random address scans there.
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -296,6 +296,7 @@
++ 		.cfr_support = false,
++ 		.cfr_num_stream_bufs = 0,
++ 		.cfr_stream_buf_size = 0,
+++		.scan_prob_req_oui_broken = true,
++ 	},
++ 	{
++ 		.name = "qca6390 hw2.0",
++--- a/drivers/net/wireless/ath/ath11k/hw.h
+++++ b/drivers/net/wireless/ath/ath11k/hw.h
++@@ -238,6 +238,8 @@
++ 	u32 cfr_stream_buf_size;
++ 	/* chan-info's noise floor is a fixed value, not a measurement */
++ 	bool chan_info_nf_invalid;
+++	/* the firmware breaks on WMI_SCAN_PROB_REQ_OUI: don't send it */
+++	bool scan_prob_req_oui_broken;
++ };
++ 
++ struct ath11k_hw_ops {
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -6674,7 +6674,8 @@
++ 		goto err;
++ 	}
++ 
++-	if (test_bit(WMI_TLV_SERVICE_SPOOF_MAC_SUPPORT, ar->wmi->wmi_ab->svc_map)) {
+++	if (test_bit(WMI_TLV_SERVICE_SPOOF_MAC_SUPPORT, ar->wmi->wmi_ab->svc_map) &&
+++	    !ab->hw_params.scan_prob_req_oui_broken) {
++ 		ret = ath11k_wmi_scan_prob_req_oui(ar, ar->mac_addr);
++ 		if (ret) {
++ 			ath11k_err(ab, "failed to set prob req oui: %i\n", ret);
++@@ -10792,7 +10793,8 @@
++ 
++ 	ar->hw->wiphy->max_ap_assoc_sta = ar->max_num_stations;
++ 
++-	if (test_bit(WMI_TLV_SERVICE_SPOOF_MAC_SUPPORT, ar->wmi->wmi_ab->svc_map)) {
+++	if (test_bit(WMI_TLV_SERVICE_SPOOF_MAC_SUPPORT, ar->wmi->wmi_ab->svc_map) &&
+++	    !ar->ab->hw_params.scan_prob_req_oui_broken) {
++ 		ar->hw->wiphy->features |=
++ 			NL80211_FEATURE_SCAN_RANDOM_MAC_ADDR;
++ 	}
+-- 
+2.43.0
+
