@@ -17,10 +17,7 @@ FEED_video=https://github.com/openwrt/video.git^4582d70fd21665c4d53b740c76bdf0b3
 # is QCA_COMMIT whoever builds it.
 QCA_URL=https://git.openwrt.org/project/firmware/qca-wireless.git
 QCA_BASE=5c5244c0b4fcd86738dfbf7a83d978b4ded574ef
-# LOCAL (branch o105): the O-105's board file (a563bd2c, branch arista-o105)
-# is only in a local repository, which also holds every pick below, until it
-# is pushed to the fork; put the fork's URL back then.
-QCA_PR_URL=/home/builder/qca-wireless-o105
+QCA_PR_URL=https://github.com/WiFiGUY512/firmware_qca-wireless.git
 QCA_PICKS="584b567e48177d77bacfea4c5231166a11acf48f 90d2a1bf410895851028407f2b0234d0e9273299
 	587e0bfcf9aecaad0c86083e9e06b153feeb835e 8df024253680192e2cc8f088ab6947274fe1abbe
 	94ee56aa681d61796c2a8e4186f45b9de7c2f1a8 e6b6b90b71a29dfe8a2254a45ac5542c09a53c5a
