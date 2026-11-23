@@ -1,0 +1,56 @@
+From 2f689f4bf3e09acb0c5eb1b393edd0bf63056ffc Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 23 Nov 2026 14:26:32 -0600
+Subject: [PATCH] ath11k-firmware: ipq6018: install WLAN.HK.2.7.0.1-02409
+
+ath11k-firmware-ipq6018 installs WLAN.HK.2.5.0.1-03982, although the
+same source commit holds Qualcomm's newer WLAN.HK.2.7.0.1-02409, the
+build linux-firmware ships. The newer build was left out because it
+crashed: it asserts when an AP vdev is deleted after the other radio
+of the chip started, which ath11k's probe request OUI command set off.
+With port patch 0151 that command is no longer sent to IPQ6018.
+
+With 0151, 02409 ran from RAM on a W-318 and a C-200 (each with its
+own board data) through 10 AP teardowns each, 7 of them in the
+condition that crashed it before, with no assert. The files installed here are the
+ones tested: all 16 match linux-firmware's copy byte for byte.
+
+On 2.4 GHz a W-318 on 02409 with 0151 matched 03982 for one HE
+station (A/B/A, 60 s TCP down and up): 115 / 104 Mbit/s down with 3 /
+22 retransmits against 103-117 with 3-54, and no ping loss. At the
+same setting 02409 sets 1 dB less TX power than 03982 (20 against
+21 dBm).
+
+This needs port patch 0151.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/firmware/ath11k-firmware/Makefile | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/package/firmware/ath11k-firmware/Makefile b/package/firmware/ath11k-firmware/Makefile
+index 32ec67e..8ea0c5b 100644
+--- a/package/firmware/ath11k-firmware/Makefile
++++ b/package/firmware/ath11k-firmware/Makefile
+@@ -11,7 +11,7 @@ PKG_NAME:=ath11k-firmware
+ PKG_SOURCE_DATE:=2024-10-14
+ PKG_SOURCE_VERSION:=15f050122da5ef5bef2cc8c7c19dfb7f98060a49
+ PKG_MIRROR_HASH:=e7a89d1570f32552ade539376181494724b5eafb31d00451ff2dcf5a2922a0cb
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL:=https://git.codelinaro.org/clo/ath-firmware/ath11k-firmware.git
+@@ -98,7 +98,7 @@ endef
+ define Package/ath11k-firmware-ipq6018/install
+ 	$(INSTALL_DIR) $(1)/lib/firmware/IPQ6018
+ 	$(INSTALL_DATA) \
+-		$(PKG_BUILD_DIR)/IPQ6018/hw1.0/2.5.0.1/WLAN.HK.2.5.0.1-03982-QCAHKSWPL_SILICONZ-3/* \
++		$(PKG_BUILD_DIR)/IPQ6018/hw1.0/2.7.0.1/WLAN.HK.2.7.0.1-02409-QCAHKSWPL_SILICONZ-1/* \
+ 		$(1)/lib/firmware/IPQ6018/
+ endef
+ 
+-- 
+2.43.0
+
