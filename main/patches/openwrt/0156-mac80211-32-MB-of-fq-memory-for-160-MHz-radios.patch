@@ -1,0 +1,102 @@
+From bf58c4bca54368f20add8944d6486916cb12644d Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 23 Nov 2026 13:30:14 -0600
+Subject: [PATCH 156/156] mac80211: 32 MB of fq memory for 160 MHz radios
+
+B221. With 0153, a download at 6 GHz/160 MHz on a C-360's QCN9074 ran
+at 1267-1289 Mbit/s with about 140 fq drops per 20 s at the 16 MB
+limit; at 32 MB (set at run time) it ran at 1319, as fast as without
+the series (1328), with the ping under it at 27 ms against 63. Port
+only: mac80211/493 gives a radio that can use 160 MHz a 32 MB limit.
+On the fleet that is the IPQ8074 5 GHz radios and the QCN9074 cards;
+2.4 GHz and IPQ6018 radios keep 16 MB. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...2-MB-of-fq-memory-for-160-MHz-radios.patch | 59 +++++++++++++++++++
+ 2 files changed, 60 insertions(+), 1 deletion(-)
+ create mode 100755 package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 73958be..27f0506 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=50
++PKG_RELEASE:=51
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch b/package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
+new file mode 100755
+index 0000000..dd58d6b
+--- /dev/null
++++ b/package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
+@@ -0,0 +1,59 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Mon, 23 Nov 2026 13:22:45 -0600
++Subject: [PATCH] wifi: mac80211: 32 MB of fq memory for 160 MHz radios
++
++With airtime queue limits in the driver, a single-station TCP download
++at 160 MHz keeps more than 16 MB in the mac80211 queues, and the fq
++memory limit drops frames that TCP then retransmits. On an Arista
++C-360's QCN9074 6 GHz radio (HE160, 2x2) with the ath11k airtime queue
++limit series, a download ran at 1267-1289 Mbit/s with about 140 fq
++drops per 20 s at 16 MB. At 32 MB, set at run time with iw, it ran at
++1319 Mbit/s with 26-41 drops, as fast as the driver without the series
++(1328), and the ping under the download was 27 ms against 63 ms
++without the series. fq memory then peaked at 19-22 MB.
++
++Give a radio that can use 160 MHz (VHT or HE) a 32 MB limit. A radio
++that cannot keeps 16 MB, and one with neither VHT nor HE keeps 4 MB.
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++--- a/net/mac80211/tx.c
+++++ b/net/mac80211/tx.c
++@@ -1719,6 +1719,7 @@
++ 	int i;
++ 	bool supp_vht = false;
++ 	bool supp_he = false;
+++	bool supp_160 = false;
++ 	enum nl80211_band band;
++ 
++ 	ret = fq_init(fq, 4096);
++@@ -1739,13 +1740,26 @@
++ 			continue;
++ 
++ 		supp_vht = supp_vht || sband->vht_cap.vht_supported;
+++		if (sband->vht_cap.cap & IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_MASK)
+++			supp_160 = true;
++ 
++-		for_each_sband_iftype_data(sband, i, iftd)
+++		for_each_sband_iftype_data(sband, i, iftd) {
++ 			supp_he = supp_he || iftd->he_cap.has_he;
+++			if (iftd->he_cap.he_cap_elem.phy_cap_info[0] &
+++			    IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G)
+++				supp_160 = true;
+++		}
++ 	}
++ 
++ 	if (!supp_vht && !supp_he)
++ 		fq->memory_limit = 4 << 20; /* 4 Mbytes */
+++	/*
+++	 * A radio that can use 160 MHz moves twice the data of an 80 MHz
+++	 * one in the same airtime: with airtime queue limits, 16 Mbytes
+++	 * drops frames under a single-station download at 160 MHz.
+++	 */
+++	else if (supp_160)
+++		fq->memory_limit = 32 << 20; /* 32 Mbytes */
++ 
++ 	codel_params_init(&local->cparams);
++ 	local->cparams.interval = MS2TIME(100);
+-- 
+2.43.0
+
