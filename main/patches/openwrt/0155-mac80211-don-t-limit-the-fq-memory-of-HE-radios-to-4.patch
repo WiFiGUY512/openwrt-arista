@@ -1,0 +1,108 @@
+From eca1c4c2d9a5fd5349ef680b403045cc874c773e Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 23 Nov 2026 13:30:14 -0600
+Subject: [PATCH 155/156] mac80211: don't limit the fq memory of HE radios to 4
+ MB
+
+B187. mac80211 gives a wiphy without VHT a 4 MB fq memory limit, and a
+6 GHz only or 2.4 GHz only HE radio has no VHT. Once the driver leaves
+frames in the mac80211 queues, as ath11k does with 0153, 4 MB drops
+frames at HE rates. Carry the wireless-next patch as mac80211/492.
+Tested with 0153 on C360-AP on 2026-11-23. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...t-the-fq-memory-of-HE-radios-to-4-MB.patch | 66 +++++++++++++++++++
+ 2 files changed, 67 insertions(+), 1 deletion(-)
+ create mode 100755 package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index f2cdd96..73958be 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=49
++PKG_RELEASE:=50
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch b/package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
+new file mode 100755
+index 0000000..50948d8
+--- /dev/null
++++ b/package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
+@@ -0,0 +1,66 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Tue, 17 Nov 2026 22:11:21 -0800
++Subject: [PATCH] wifi: mac80211: don't limit the fq memory of HE radios to 4 MB
++
++ieee80211_txq_setup_flows() lowers the fq memory limit from 16 MB to
++4 MB when no band of the wiphy supports VHT, since 4 MB is 64 max-size
++802.11n aggregates. A radio that supports HE but not VHT falls under
++that limit too: a 6 GHz only radio, where VHT does not exist, and a
++2.4 GHz only HE radio. Such a radio aggregates far more than 802.11n
++allows; HE alone raises the block ack window to 256 MPDUs.
++
++The limit binds once the driver leaves frames in the mac80211 queues,
++as it does with airtime queue limits. On an ath11k QCN9074 6 GHz only
++radio (HE160, 2x2) running the pending ath11k airtime queue limit
++series [1], a TCP download to one station ran at 1314 Mbit/s with
++11968 retransmits while fq_overmemory rose by 374. With the limit set
++to 16 MB through debugfs it ran at 1446 Mbit/s with 2721.
++
++Count HE like VHT. An EHT radio supports HE, so it is covered as well.
++
++This change and message were written with Claude, an AI coding assistant.
++
++Link: https://lore.kernel.org/all/20261018174904.1757161-1-julius@bairaktaris.de/ [1]
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++Link: https://lore.kernel.org/r/20261117-mac80211-fq-he-v1-1-9d5e4985677e@gmail.com
++---
++--- a/net/mac80211/tx.c
+++++ b/net/mac80211/tx.c
++@@ -1718,6 +1718,7 @@
++ 	int ret;
++ 	int i;
++ 	bool supp_vht = false;
+++	bool supp_he = false;
++ 	enum nl80211_band band;
++ 
++ 	ret = fq_init(fq, 4096);
++@@ -1725,10 +1726,12 @@
++ 		return ret;
++ 
++ 	/*
++-	 * If the hardware doesn't support VHT, it is safe to limit the maximum
++-	 * queue size. 4 Mbytes is 64 max-size aggregates in 802.11n.
+++	 * If the hardware supports neither VHT nor HE, it is safe to limit the
+++	 * maximum queue size. 4 Mbytes is 64 max-size aggregates in 802.11n.
+++	 * HE counts as well, since a 6 GHz only radio has no VHT.
++ 	 */
++ 	for (band = 0; band < NUM_NL80211_BANDS; band++) {
+++		const struct ieee80211_sband_iftype_data *iftd;
++ 		struct ieee80211_supported_band *sband;
++ 
++ 		sband = local->hw.wiphy->bands[band];
++@@ -1736,9 +1739,12 @@
++ 			continue;
++ 
++ 		supp_vht = supp_vht || sband->vht_cap.vht_supported;
+++
+++		for_each_sband_iftype_data(sband, i, iftd)
+++			supp_he = supp_he || iftd->he_cap.has_he;
++ 	}
++ 
++-	if (!supp_vht)
+++	if (!supp_vht && !supp_he)
++ 		fq->memory_limit = 4 << 20; /* 4 Mbytes */
++ 
++ 	codel_params_init(&local->cparams);
+-- 
+2.43.0
+
