@@ -1,0 +1,104 @@
+From 8f2630221f84a70ae5d0939a8eabbfe389250ecd Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 22:23:03 -0600
+Subject: [PATCH] qualcommax: ipq60xx: w-318: Qualcomm's public QCN9074
+ firmware
+
+The W-318's QCN9072 card (ath11k's QCN9074) was thought to start only with
+Arista's own build of the firmware, so 12-ath11k-vendor-firmware copied
+WLAN.HK.2.5.r4 out of the Arista system on the unit. Qualcomm's public
+WLAN.HK.2.9.0.1 starts on it as well: 2.9.0.1-02146 booted on it on
+2026-11-05, and on 2026-11-22 2.9.0.1-02175, the build OpenWrt's
+ath11k-firmware-qcn9074 installs, ran it from RAM as a 6 GHz access point:
+a client joined, and with port patch 0141 the card holds its LPI power
+(17 dBm at 160 MHz) from the first start and across restarts.
+
+Ship ath11k-firmware-qcn9074 and drop the copy, which was the board's
+only use of the script on ipq60xx. squashfs-tools-unsquashfs stays: the
+board data still comes from the Arista system.
+
+This needs port patch 0141: without it a 6 GHz access point on 2.9 sits
+at channel power 0 on this card from its first start.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ target/linux/qualcommax/image/ipq60xx.mk      |  5 +-
+ .../firmware/12-ath11k-vendor-firmware        | 49 -------------------
+ 2 files changed, 3 insertions(+), 51 deletions(-)
+ delete mode 100644 target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
+
+diff --git a/target/linux/qualcommax/image/ipq60xx.mk b/target/linux/qualcommax/image/ipq60xx.mk
+index 7a3a080..82d6741 100644
+--- a/target/linux/qualcommax/image/ipq60xx.mk
++++ b/target/linux/qualcommax/image/ipq60xx.mk
+@@ -85,8 +85,9 @@ define Device/arista_w-318
+ 	DEVICE_DTS_CONFIG := config@cp01-c3
+ 	SOC := ipq6010
+ 	KERNEL_SIZE := 8192k
+-	DEVICE_PACKAGES := ipq-wifi-arista_w-318 kmod-ath11k-pci kmod-tpm-tis-spi \
+-		kmod-fs-f2fs f2fs-tools bluetooth-uart squashfs-tools-unsquashfs
++	DEVICE_PACKAGES := ipq-wifi-arista_w-318 kmod-ath11k-pci ath11k-firmware-qcn9074 \
++		kmod-tpm-tis-spi kmod-fs-f2fs f2fs-tools bluetooth-uart \
++		squashfs-tools-unsquashfs
+ 	SUPPORTED_DEVICES += arista,w318
+ endef
+ TARGET_DEVICES += arista_w-318
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
+deleted file mode 100644
+index 95707e8..0000000
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
++++ /dev/null
+@@ -1,49 +0,0 @@
+-#!/bin/sh
+-#
+-# Some boards' ath11k cards start only with their vendor's own build of the
+-# firmware, which OpenWrt cannot ship. Each such board still carries it, in
+-# the vendor system on its own flash. When the driver first asks for a file
+-# that is missing, copy it from there, unmodified.
+-
+-[ -e "/lib/firmware/$FIRMWARE" ] && exit 0
+-
+-. /lib/functions.sh
+-
+-# vendor_firmware_extract_mmc PARTNAME SRC FILE...: the FILEs, from the
+-# directory SRC of the squashfs in the eMMC partition named PARTNAME, into
+-# the directory of $FIRMWARE
+-vendor_firmware_extract_mmc() {
+-	local part=$1 src=$2 dev tmp f
+-	shift 2
+-
+-	dev=$(find_mmc_part "$part")
+-	[ -n "$dev" ] || return 1
+-	tmp=$(mktemp -d)
+-	unsquashfs -n -d "$tmp" "$dev" \
+-		$(for f in "$@"; do echo "$src/$f"; done) > /dev/null 2>&1
+-	mkdir -p "/lib/firmware/${FIRMWARE%/*}"
+-	# a file already there stays: one kept across a sysupgrade, or put
+-	# there by hand, is the one wanted
+-	for f in "$@"; do
+-		[ -e "/lib/firmware/${FIRMWARE%/*}/$f" ] && continue
+-		[ -s "$tmp/$src/$f" ] && cp "$tmp/$src/$f" "/lib/firmware/${FIRMWARE%/*}/$f"
+-	done
+-	rm -rf "$tmp"
+-	[ -s "/lib/firmware/$FIRMWARE" ]
+-}
+-
+-board=$(board_name)
+-
+-case "$FIRMWARE" in
+-"ath11k/QCN9074/hw1.0/amss.bin"|\
+-"ath11k/QCN9074/hw1.0/m3.bin")
+-	case "$board" in
+-	arista,w-318)
+-		# Arista's build of WLAN.HK.2.5.r4, in its system in eMMC slot 1
+-		vendor_firmware_extract_mmc rootfs_1 \
+-			lib/firmware/IPQ6018/WIFI_FW/qcn9000 amss.bin m3.bin ||
+-			logger -t ath11k-vendor-firmware "no $FIRMWARE in the Arista system"
+-		;;
+-	esac
+-	;;
+-esac
+-- 
+2.52.0.windows.1
+
