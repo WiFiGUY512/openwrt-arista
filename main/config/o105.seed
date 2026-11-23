@@ -31,3 +31,6 @@ CONFIG_PACKAGE_udebug-cli=m
 CONFIG_PACKAGE_tcpdump-mini=m
 CONFIG_PACKAGE_ustp=m
 CONFIG_PACKAGE_nmap=m
+# the power LED as Arista shows it, with lldpd for the PoE class
+CONFIG_PACKAGE_arista-o105-led=y
+CONFIG_PACKAGE_lldpd=y

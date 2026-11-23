@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 22 Nov 2026 20:39:10 -0600
+Subject: [PATCH] ipq40xx: o-105: light both LAN LEDs by link
+
+The LAN1 and LAN2 LEDs are each driven by LED 0 of their port's QCA8075
+PHY (0x19 and 0x1a). LAN1's had no node, and the PHY's own default rule
+leaves it dark on a gigabit link, so it never lit. Describe it, and give
+both the netdev trigger in link mode: each LED is on while its port has
+link, as on Arista's system. LAN2 stays dark until it is in use, since an
+unused port's PHY is powered down.
+
+Found on a unit by forcing each PHY LED on in turn and looking.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ .../linux/ipq40xx/base-files/etc/board.d/01_leds |  4 ++++
+ target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts  | 16 +++++++++++++++-
+ 2 files changed, 19 insertions(+), 1 deletion(-)
+
+diff --git a/target/linux/ipq40xx/base-files/etc/board.d/01_leds b/target/linux/ipq40xx/base-files/etc/board.d/01_leds
+index 3896bd142e..501167683e 100644
+--- a/target/linux/ipq40xx/base-files/etc/board.d/01_leds
++++ b/target/linux/ipq40xx/base-files/etc/board.d/01_leds
+@@ -12,6 +12,10 @@ case "$board" in
+ alfa-network,ap120c-ac)
+ 	ucidef_set_led_netdev "wan" "WAN" "amber:wan" "wan"
+ 	;;
++arista,o-105)
++	ucidef_set_led_netdev "lan1" "LAN1" "90000.mdio-1:19:green:lan-1" "lan1" "link"
++	ucidef_set_led_netdev "lan2" "LAN2" "90000.mdio-1:1a:green:lan-2" "lan2" "link"
++	;;
+ arista,w-118)
+ 	ucidef_set_led_netdev "uplink" "UPLINK" "green:uplink" "uplink" "link"
+ 	;;
+diff --git a/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts b/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts
+index 0e9258b592..210d2cb260 100644
+--- a/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts
++++ b/target/linux/ipq40xx/dts/qcom-ipq4019-o-105.dts
+@@ -356,6 +356,20 @@
+ 
+ &ethphy1 {
+ 	reg = <0x19>;
++
++	leds {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		/* LAN1's */
++		led@0 {
++			reg = <0>;
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <1>;
++			default-state = "keep";
++		};
++	};
+ };
+ 
+ &ethphy2 {
+@@ -365,7 +379,7 @@
+ 		#address-cells = <1>;
+ 		#size-cells = <0>;
+ 
+-		/* LAN2's; LAN1's LED is not driven by its PHY */
++		/* LAN2's */
+ 		led@0 {
+ 			reg = <0>;
+ 			color = <LED_COLOR_ID_GREEN>;
+-- 
+2.43.0
+

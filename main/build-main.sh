@@ -160,7 +160,7 @@ say "board files: qca-wireless ${QCA_COMMIT:0:12}"
 S=$W/.main-files.d
 rm -rf "$S"
 mkdir -p "$S"
-for m in c360 c260 c230 w318 w118 c130; do
+for m in c360 c260 c230 w318 w118 c130 o105; do
 	cp -rp "$HERE/$m/files/." "$S/"
 done
 rm -rf "$S/package/kernel/qca-nss-dp" \

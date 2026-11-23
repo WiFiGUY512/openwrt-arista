@@ -1,0 +1,143 @@
+#!/bin/sh
+# arista-o105-led: the Arista O-105's power LED as Arista's own system shows
+# it (the O-105 Quick Start Guide, "Power LED States Description"):
+#
+#	green, steady	running at full capability (802.3at, or a DC supply)
+#	amber, steady	running at reduced capability (802.3af)
+#	green, blinking	an IP address, but not connected to the server
+#	amber, blinking	no IP address
+#
+# Arista's "server" is its cloud. Here it is the host in option 'server',
+# by default the LAN's default gateway: connected means it answers a ping.
+# The PoE class is the power a switch allocated on lan1 (the PoE port) by
+# LLDP (lldpd): 25 W or more is 802.3at, less is 802.3af, the threshold of
+# Arista's own 8023af.sh. Without an LLDP answer the LED shows full
+# capability: it never shows reduced power on a guess.
+#
+# The other LEDs are set up by board.d and hotplug, not here: each radio LED
+# is green while its radio is up, each LAN LED while its port has link (LAN2
+# only once it is in use: OpenWrt powers an unused port's PHY down), as on
+# Arista's system. Arista leaves the 2.4 GHz LED's amber half unused, and so
+# does this.
+#
+#	arista-o105-led status	what it reads, and what the LED shows
+#	arista-o105-led run	keep the LED up to date (the service)
+#	arista-o105-led stop	back to OpenWrt's steady green
+
+STATE=/var/run/arista-o105-led
+G=/sys/class/leds/green:power
+A=/sys/class/leds/amber:power
+
+opt() { uci -q get arista-o105-led.main.$1 || echo "$2"; }
+
+led() { # led <sysfs dir> off|on|blink
+	[ -d "$1" ] || return 0
+	case $2 in
+	off) echo none > $1/trigger; echo 0 > $1/brightness ;;
+	on) echo none > $1/trigger; echo 1 > $1/brightness ;;
+	blink)
+		echo timer > $1/trigger
+		echo $(opt blink_ms 500) > $1/delay_on
+		echo $(opt blink_ms 500) > $1/delay_off
+		;;
+	esac
+}
+
+show() { # show green|amber|green-blink|amber-blink
+	[ "$(cat $STATE.shown 2>/dev/null)" = "$1" ] && return 0
+	case $1 in
+	green) led $A off; led $G on ;;
+	amber) led $G off; led $A on ;;
+	green-blink) led $A off; led $G blink ;;
+	amber-blink) led $G off; led $A blink ;;
+	esac
+	echo $1 > $STATE.shown
+	logger -t arista-o105-led "power LED: $1 ($(cat $STATE.why 2>/dev/null))"
+}
+
+lan_ip() {
+	ubus call network.interface.lan status 2>/dev/null |
+		jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null
+}
+
+gateway() { ip -4 route show default 2>/dev/null | awk '{ print $3; exit }'; }
+
+server() {
+	local s=${O105_LED_SERVER:-$(opt server "")}    # test hook: O105_LED_SERVER=192.0.2.1
+	[ -n "$s" ] && echo "$s" || gateway
+}
+
+online() {
+	local s=$(server)
+	[ -n "$s" ] && ping -c 1 -W 2 "$s" > /dev/null 2>&1
+}
+
+lldp_mw() { # lldp_mw <port>: the power (mW) a switch allocated on it, by LLDP
+	local kv mw
+	if [ -n "$O105_LED_LLDP" ]; then
+		mw=$O105_LED_LLDP    # test hook: O105_LED_LLDP=15400
+	else
+		command -v lldpcli > /dev/null || return 0
+		kv=$(lldpcli -f keyvalue show neighbors ports "$1" details 2>/dev/null)
+		echo "$kv" | grep -q "^lldp\.$1\.port\.power\.device-type=PSE$" || return 0
+		echo "$kv" | grep -q "^lldp\.$1\.port\.power\.enabled=yes$" || return 0
+		mw=$(echo "$kv" | sed -n "s/^lldp\.$1\.port\.power\.allocated=\([0-9]*\)$/\1/p" | head -1)
+	fi
+	[ "${mw:-0}" -gt 0 ] 2>/dev/null && echo $mw
+}
+
+power() { # full|limited, and the reason in $STATE.power
+	local mw
+	[ "$(opt lldp 1)" = 1 ] && mw=$(lldp_mw lan1)
+	if [ -z "$mw" ]; then
+		echo "no LLDP power value: full" > $STATE.power; echo full
+	elif [ "$mw" -ge 25000 ]; then
+		echo "LLDP $mw mW: 802.3at" > $STATE.power; echo full
+	else
+		echo "LLDP $mw mW: 802.3af" > $STATE.power; echo limited
+	fi
+}
+
+pattern() {
+	local ip=$(lan_ip)
+	if [ -z "$ip" ]; then
+		echo "no IP address" > $STATE.why; echo amber-blink
+	elif [ "$(opt check_server 1)" = 1 ] && ! online; then
+		echo "$ip, server $(server) not answering" > $STATE.why; echo green-blink
+	elif [ "$(power)" = limited ]; then
+		echo "$ip, $(cat $STATE.power)" > $STATE.why; echo amber
+	else
+		echo "$ip, $(cat $STATE.power)" > $STATE.why; echo green
+	fi
+}
+
+case "$1" in
+run)
+	rm -f $STATE.shown
+	while :; do
+		if [ "$(opt enabled 1)" = 1 ]; then
+			show $(pattern)
+		else
+			echo "disabled" > $STATE.why
+			show green
+		fi
+		sleep $(opt interval 5)
+	done
+	;;
+stop)
+	rm -f $STATE.shown
+	led $A off
+	led $G on
+	;;
+status)
+	p=$(pattern)
+	echo "should show: $p ($(cat $STATE.why))"
+	echo "shows now:   $(cat $STATE.shown 2>/dev/null || echo 'nothing set (service not running)')"
+	echo "server:      $(server)"
+	echo "power:       $(cat $STATE.power 2>/dev/null)"
+	;;
+*)
+	echo "usage: $0 status|run|stop" >&2
+	exit 2
+	;;
+esac
