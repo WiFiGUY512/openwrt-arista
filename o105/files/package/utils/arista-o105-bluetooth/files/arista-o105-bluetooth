@@ -78,7 +78,9 @@ if [ ! -s "$FW/$A12" ] && [ ! -s "$FW/$A08" ]; then
 	tmp=$(mktemp -d)
 	if [ -n "$vol" ]; then
 		[ -c "/dev/$vol" ] || mknod "/dev/$vol" c $(sed 's/:/ /' /sys/class/ubi/$vol/dev)
-		unsquashfs -n -d "$tmp/fs" "/dev/$vol" "sbin/$A12" "sbin/$A08" > /dev/null 2>&1
+		# unsquashfs 4.7 asks 512 MiB for its caches by default and stops when
+		# that is over 75 % of the memory: the O-105 has 512 MiB in all
+		unsquashfs -mem 32M -n -d "$tmp/fs" "/dev/$vol" "sbin/$A12" "sbin/$A08" > /dev/null 2>&1
 	fi
 	ubidetach -d "$ubi" > /dev/null 2>&1
 	mkdir -p "$FW"

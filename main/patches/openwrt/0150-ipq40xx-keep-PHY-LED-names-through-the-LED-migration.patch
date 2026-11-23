@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 23 Nov 2026 13:40:00 -0600
+Subject: [PATCH] ipq40xx: keep PHY LED names through the LED migration
+
+04_led_migration runs remove_devicename_leds for every board, at the
+first boot after an install or a sysupgrade. It strips the first "name:"
+from any LED name with two colons or more, meant for the old
+devicename:colour:function labels. The LEDs of an Ethernet PHY carry
+their MDIO bus in front of the PHY address, as the kernel names them
+(90000.mdio-1:19:green:lan-1), and lose it: the Arista O-105's LAN LED
+rules then name LEDs that do not exist, and both LAN LEDs stay dark.
+
+Pass the switch's MDIO bus as an exception, as ramips does for its own
+device names.
+
+Found on a unit: after a sysupgrade with settings kept, the LAN LED
+rules read 19:green:lan-1 and 1a:green:lan-2, and both LEDs were off.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ .../linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration  | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration b/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration
+index a8e3cfb..770fa55 100644
+--- a/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration
++++ b/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration
+@@ -21,7 +21,7 @@ netgear,wac510)
+ 	;;
+ esac
+ 
+-remove_devicename_leds
++remove_devicename_leds "90000.mdio-1"
+ 
+ migrations_apply system
+ 
+-- 
+2.43.0
+
