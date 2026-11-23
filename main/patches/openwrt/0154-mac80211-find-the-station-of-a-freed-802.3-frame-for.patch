@@ -1,0 +1,103 @@
+From bbe443fd953cc690b65d8394ac21d0f2b904387b Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 23 Nov 2026 13:30:14 -0600
+Subject: [PATCH 154/156] mac80211: find the station of a freed 802.3 frame for
+ AQL
+
+B221. With AQL on, a frame that a driver frees without knowing its
+station returns its pending airtime to nobody when the frame is 802.3
+encapsulated, as ath11k's are. The station keeps the charge and, once
+it exceeds its limit, is no longer scheduled until it reassociates;
+firmware recovery frees the frames it held that way.
+
+Carry Julius Bairaktaris's wireless-next fix as mac80211/491 (the
+status.c part; backports 7.2 already has the lookup exported). Felix
+Fietkau has asked for a driver-side fix instead, so this goes when that
+lands. Tested with 0153 on C360-AP on 2026-11-23. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...ation-of-a-freed-802.3-frame-for-AQL.patch | 56 +++++++++++++++++++
+ 2 files changed, 57 insertions(+), 1 deletion(-)
+ create mode 100755 package/kernel/mac80211/patches/subsys/491-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index cc62017..f2cdd96 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=48
++PKG_RELEASE:=49
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/subsys/491-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch b/package/kernel/mac80211/patches/subsys/491-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch
+new file mode 100755
+index 0000000..20d1c37
+--- /dev/null
++++ b/package/kernel/mac80211/patches/subsys/491-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch
+@@ -0,0 +1,56 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Sun, 22 Nov 2026 16:05:41 +0100
++Subject: [PATCH] wifi: mac80211: find the station of a freed 802.3 frame for AQL
++
++ieee80211_report_used_skb() returns a frame's pending airtime to the
++station found from the 802.11 header. An encap offloaded frame starts
++with its 802.3 header instead, so the lookup finds no station, the
++station keeps the charge, and once its leaked airtime exceeds its limit
++ieee80211_txq_airtime_check() stops scheduling it until it reassociates.
++Drivers with AQL and encap offload reach this through
++ieee80211_free_txskb() wherever they drop a frame without knowing its
++station, for example when firmware recovery returns the frames it held.
++
++Look up an encap offloaded frame's station with
++ieee80211_lookup_ra_sta(), as ieee80211_subif_start_xmit_8023() did on
++transmit.
++
++Fixes: 50ff477a8639 ("mac80211: add 802.11 encapsulation offloading support")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++Link: https://lore.kernel.org/r/20261122150541.3117507-1-julius@bairaktaris.de
++[backport: status.c hunk only; backports 7.2 already exports
++ ieee80211_lookup_ra_sta() with three arguments. Felix Fietkau asked on
++ 23 Nov 2026 for a driver-side fix instead (the driver to pass the
++ station with the tx status, as 4-address mode needs); carried until
++ that lands]
++---
++--- a/net/mac80211/status.c
+++++ b/net/mac80211/status.c
++@@ -783,11 +783,24 @@
++ 		acked = false;
++ 
++ 	if (tx_time_est) {
++-		struct sta_info *sta;
+++		struct ieee80211_sub_if_data *sdata;
+++		struct sta_info *sta = NULL;
++ 
++ 		rcu_read_lock();
++ 
++-		sta = sta_info_get_by_addrs(local, hdr->addr1, hdr->addr2);
+++		/* An encap offloaded frame still starts with its 802.3
+++		 * header; find its station as the transmit path did.
+++		 */
+++		if (!(info->flags & IEEE80211_TX_CTL_HW_80211_ENCAP)) {
+++			sta = sta_info_get_by_addrs(local, hdr->addr1,
+++						    hdr->addr2);
+++		} else {
+++			sdata = ieee80211_sdata_from_skb(local, skb);
+++			if (!sdata ||
+++			    ieee80211_lookup_ra_sta(sdata, skb, &sta) ||
+++			    IS_ERR(sta))
+++				sta = NULL;
+++		}
++ 		ieee80211_sta_update_pending_airtime(local, sta,
++ 						     skb_get_queue_mapping(skb),
++ 						     tx_time_est,
+-- 
+2.43.0
+
