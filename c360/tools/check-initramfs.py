@@ -6,8 +6,8 @@ usage: python3 check-initramfs.py <initramfs-uImage.itb> [distributable]
 Checks that the RAM installer can be given away and does its job: it must
 NOT contain Arista's QCN9074 firmware, board data, a pre-staged calibration
 file or a baked /etc/config/wireless, and it must hold the installer, the
-firmware hotplug scripts and the tools they use, and the modules that read
-the USB stick. Exit status 1 on any failure.
+firmware hotplug scripts and the tools they use. Exit status 1 on any
+failure.
 """
 import gzip
 import hashlib
@@ -109,12 +109,6 @@ def main():
                  "usr/sbin/arista-c360-radio-mode", "etc/init.d/arista-c360-radio"):
         if not any(n in rootfs for n in (need if isinstance(need, tuple) else (need,))):
             fails.append("missing %s" % " or ".join(need if isinstance(need, tuple) else (need,)))
-    # the installer mounts the USB stick (FAT32) from Linux
-    mods = {n.rsplit("/", 1)[-1] for n in rootfs if n.startswith("lib/modules/")}
-    for ko in ("usb-storage.ko", "vfat.ko", "nls_cp437.ko", "nls_iso8859-1.ko"):
-        if ko not in mods:
-            fails.append("missing module %s (the installer cannot read the stick)" % ko)
-
     for old in ("etc/init.d/arista-c360-wifi-fw", "usr/sbin/arista-c360-wifi-fw",
                 "lib/preinit/81_arista_c360_wifi"):
         if old in rootfs:

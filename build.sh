@@ -23,7 +23,7 @@
 # Out, in out/<model>/<this repo's version>/: the images; feed/, signed with
 # this build's key, with the target's packages and every kernel module in
 # feed/packages/ and every other package the build made in
-# feed/<arch>/<feed>/; the model's extras (such as a USB stick image); and
+# feed/<arch>/<feed>/; the model's extras; and
 # SHA256SUMS.
 #
 # Needs a Linux host with OpenWrt's build prerequisites

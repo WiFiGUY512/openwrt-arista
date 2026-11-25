@@ -1,6 +1,6 @@
 Subject: qualcommax: ipq807x: add Arista C-360
 
-The device recipe: a FIT kernel in UBI (kernel, rootfs, rootfs_data) in NAND slot 0, and the initramfs as the installer, which reads factory.ubi from a FAT32 USB stick. In the image: the TPM and its tools (tpm2-tss, tpm2-tools), Bluetooth LE, airscan, USB storage, bonding (LACP) and VXLAN.
+The device recipe: a FIT kernel in UBI (kernel, rootfs, rootfs_data) in NAND slot 0, and the initramfs as the installer, to which the network installer sends factory.ubi. In the image: the TPM and its tools (tpm2-tss, tpm2-tools), Bluetooth LE, airscan, USB storage, bonding (LACP) and VXLAN.
 
 diff --git a/target/linux/qualcommax/image/ipq807x.mk b/target/linux/qualcommax/image/ipq807x.mk
 index f356bbb..c45cc83 100644
@@ -18,8 +18,8 @@ index f356bbb..c45cc83 100644
 +# as the source of the QCN9074 firmware and board data. U-Boot
 +# loads the "kernel" UBI volume with its own ubi commands; the vendor bootipq
 +# path authenticates images, so installation sets a bootcmd (see INSTALL).
-+# The initramfs is the installer (arista-c360-install), which reads factory.ubi
-+# from a FAT32 USB stick: hence usb-storage, vfat and its two codepages.
++# The initramfs is the installer (arista-c360-install), to which the network
++# installer sends factory.ubi. USB storage: usb-storage, vfat, two codepages.
 +# Two 10 GbE ports, both PoE in: bonding (LACP, 802.3ad) is in the image, so
 +# the pair can be one uplink. kmod-tls is there because kmod-bonding depends on
 +# it optionally ("!kmod-tls || kmod-tls"): with every module built as m

@@ -340,5 +340,4 @@ strongSwan can authenticate IKEv2 with one.
   it sign with TPM keys that have no fixed signature scheme (as the factory
   identity keys).
 - `feeds/`: a BlueZ 5.83 fix without which `btmgmt` can send no command.
-- `tools/`: the USB stick maker, the console-driving installer, their tests,
-  and a check of the RAM installer's contents.
+- `tools/`: a check of the RAM installer's contents.

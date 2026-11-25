@@ -7,7 +7,6 @@
 # build.sh, from the tag) and puts in out/release/<version>/:
 #   the images: initramfs-uImage.itb, squashfs-factory.ubi and
 #     squashfs-sysupgrade.bin, as each model has them, and the manifests
-#   the model's extras (the C-360's USB stick image)
 #   <model>-feed-<version>.tar.gz: that build's package feed (feed/)
 #   SHA256SUMS: one for all of them
 set -euo pipefail
@@ -25,8 +24,7 @@ for S in "$HERE"/out/*/"$V"; do
 	m=$(basename "$(dirname "$S")")
 	[ "$m" = release ] && continue
 	for f in "$S"/openwrt-*-initramfs-uImage.itb "$S"/openwrt-*-squashfs-factory.ubi \
-		"$S"/openwrt-*-squashfs-sysupgrade.bin "$S"/openwrt-*.manifest \
-		"$S"/*-openwrt-installer.img.xz; do
+		"$S"/openwrt-*-squashfs-sysupgrade.bin "$S"/openwrt-*.manifest; do
 		[ -e "$f" ] && cp "$f" "$D/"
 	done
 	tar -C "$S" -czf "$D/$m-feed-$V.tar.gz" feed

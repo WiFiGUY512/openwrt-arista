@@ -245,10 +245,9 @@ for idx in $(find $O bin/packages -name packages.adb); do
 	cp "$d"/*.apk "$d/packages.adb" "$OUT/feed-$SUB/$rel/"
 done
 
-# 8. checks and extras
+# 8. checks
 if [ $SUB = ipq807x ]; then
 	python3 "$HERE/c360/tools/check-initramfs.py" "$OUT"/c360/*arista_c-360-initramfs-uImage.itb distributable
-	python3 "$HERE/c360/tools/c360-make-stick.py" --images "$OUT/c360" --img "$OUT/c360/c360-openwrt-installer.img" --xz >/dev/null
 fi
 (cd "$OUT" && find . -path ./feed-\* -prune -o -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum >SHA256SUMS)
 failed=$(grep -cE 'ERROR: package/.* failed to build' build-$SUB.log || true)
