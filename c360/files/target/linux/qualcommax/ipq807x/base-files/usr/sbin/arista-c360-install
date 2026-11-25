@@ -1,12 +1,12 @@
 #!/bin/sh
 # arista-c360-install: install OpenWrt to NAND slot 0 of an Arista C-360, from
-# the RAM installer, with the images on a USB stick.
+# the RAM installer.
 #
 #	arista-c360-install [--dry-run] [--yes] [--stick DIR]
 #
-# Run it from the OpenWrt RAM installer (initramfs) booted from the stick. The
-# stick (FAT32) holds c360/factory.ubi and c360/SHA256SUMS, as made by
-# c360-make-stick. Steps, each refusing to go on if the one before failed:
+# Run it from the OpenWrt RAM installer (initramfs). DIR, where the network
+# installer put the images, holds factory.ubi and SHA256SUMS. Steps, each
+# refusing to go on if the one before failed:
 #
 #   1. Checks: a C-360; running from RAM, not from NAND; the expected flash
 #      layout; the image's checksums; and slot 1. OpenWrt always takes slot 0
@@ -16,8 +16,8 @@
 #      (NOR 0:HLOS_1), for the fallback. Arista may have
 #      written slot 0 itself since (it upgrades into its spare slot, and after
 #      an OpenWrt install that is slot 0), so pri=0 is only a warning.
-#   2. Backup of every flash partition to the stick, gzipped, under
-#      c360/backup-<MAC>-<time>/: each partition's checksum is taken from the
+#   2. Backup of every flash partition to DIR, gzipped, under
+#      backup-<MAC>-<time>/: each partition's checksum is taken from the
 #      flash, and the file must decompress to exactly that. The ART partition
 #      holds this unit's calibration and MACs and exists nowhere else.
 #   3. (not with --dry-run) The U-Boot environment, written once with
@@ -89,7 +89,6 @@ env_is_set() {
 say() { echo "c360-install: $*"; }
 fail() {
 	echo "c360-install: ERROR: $*" >&2
-	[ -n "${MNT_OURS:-}" ] && { sync; umount "$MNT_OURS" 2>/dev/null; }
 	echo "C360-INSTALL-RESULT: FAILED: $*"
 	exit 1
 }
@@ -174,23 +173,10 @@ H1=$(mtd_dev 0:HLOS_1)
 	fail "0:HLOS_1 holds no Arista kernel, so slot 1 could not boot as the fallback"
 [ "$pri" = 1 ] || say "WARNING: Arista calls slot ${pri:-?} its primary (pri=${pri:-unset}); installing replaces what is in slot 0, perhaps Arista's newest system. Slot 1's Arista stays as the fallback, and pri is set to 1"
 
-# the stick
-MNT_OURS=
-if [ -z "$STICK" ]; then
-	for d in /dev/sd[a-z]1 /dev/sd[a-z]; do
-		[ -b "$d" ] || continue
-		mkdir -p /mnt/c360usb
-		if mount -t vfat -o rw "$d" /mnt/c360usb 2>/dev/null; then
-			if [ -f /mnt/c360usb/c360/factory.ubi ]; then
-				MNT_OURS=/mnt/c360usb STICK=/mnt/c360usb/c360
-				break
-			fi
-			umount /mnt/c360usb
-		fi
-	done
-fi
-[ -n "$STICK" ] && [ -f "$STICK/factory.ubi" ] || fail "no USB stick with c360/factory.ubi (FAT32)"
-[ -f "$STICK/SHA256SUMS" ] || fail "no c360/SHA256SUMS on the stick"
+# the images: --stick DIR, where the network installer put them
+[ -n "$STICK" ] || fail "no image directory: give --stick DIR, the directory with factory.ubi and SHA256SUMS"
+[ -f "$STICK/factory.ubi" ] || fail "no factory.ubi in $STICK"
+[ -f "$STICK/SHA256SUMS" ] || fail "no SHA256SUMS beside factory.ubi"
 want=$(awk '$2 == "factory.ubi" {print $1}' "$STICK/SHA256SUMS")
 have=$(sha256sum "$STICK/factory.ubi" | cut -d' ' -f1)
 [ -n "$want" ] && [ "$want" = "$have" ] || fail "factory.ubi does not match its checksum"
@@ -208,8 +194,8 @@ done
 # Gzipped, erased flash takes almost nothing; Arista's two systems and its
 # logs are what take room, a few hundred MiB at most.
 free=$(($(df -k "$STICK" | awk 'NR == 2 {print $4}') * 1024))
-[ $free -gt $((512 * 1048576)) ] || fail "the stick has only $((free / 1048576)) MiB free; a backup can need up to 512 MiB"
-mkdir -p "$BK" || fail "cannot write to the stick"
+[ $free -gt $((512 * 1048576)) ] || fail "$STICK has only $((free / 1048576)) MiB free; a backup can need up to 512 MiB"
+mkdir -p "$BK" || fail "cannot write to $STICK"
 say "backing up $((need / 1048576)) MiB of flash, gzipped, to ${BK#$STICK/}"
 cp /proc/mtd "$BK/proc-mtd.txt"
 fw_printenv >"$BK/u-boot-env.txt" 2>&1
@@ -221,7 +207,7 @@ for n in $(cut -d: -f1 /proc/mtd | grep '^mtd'); do
 	# decompress to exactly what the flash held, both times.
 	a=$(sha256sum /dev/$n | cut -d' ' -f1)
 	[ -n "$a" ] || fail "reading $n ($name) failed"
-	gzip -c </dev/$n >"$f" || fail "writing the backup of $n ($name) failed (stick full?)"
+	gzip -c </dev/$n >"$f" || fail "writing the backup of $n ($name) failed (out of space?)"
 	b=$(gunzip -c "$f" | sha256sum | cut -d' ' -f1)
 	[ "$a" = "$b" ] || fail "backup of $n ($name) does not verify (flash $a, file $b)"
 	echo "$a  $n-$name.bin" >>"$BK/SHA256SUMS"
@@ -232,7 +218,6 @@ say "backup complete and verified: ${BK#$STICK/} (gunzip each .bin.gz to restore
 
 if [ $DRY = 1 ]; then
 	say "dry run: nothing written to flash or to the U-Boot environment"
-	[ -n "$MNT_OURS" ] && { sync; umount "$MNT_OURS"; }
 	echo "C360-INSTALL-RESULT: OK dry-run backup=${BK#$STICK/}"
 	exit 0
 fi
@@ -282,6 +267,5 @@ for vol in kernel rootfs; do
 done
 ubidetach -d 0 >/dev/null 2>&1
 
-[ -n "$MNT_OURS" ] && { sync; umount "$MNT_OURS"; }
 say "done: reboot to start OpenWrt from NAND. To boot Arista once, stop U-Boot and run arista_boot."
 echo "C360-INSTALL-RESULT: OK installed backup=${BK#$STICK/}"

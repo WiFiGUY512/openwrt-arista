@@ -4,9 +4,9 @@
 #
 #	arista-c260-install [--dry-run] [--yes] [--no-backup] [--stick DIR]
 #
-# Run it from the OpenWrt RAM installer (initramfs). DIR (or c260/ on a FAT32
-# USB stick) holds factory.ubi and SHA256SUMS, as c360-make-stick makes them
-# for the C-360: a line "<sha256>  factory.ubi", and "<sha256> volume:kernel
+# Run it from the OpenWrt RAM installer (initramfs). DIR, where the network
+# installer put the images, holds factory.ubi and SHA256SUMS: a line
+# "<sha256>  factory.ubi", and "<sha256> volume:kernel
 # <bytes>" and "<sha256> volume:rootfs <bytes>". Steps, each refusing to go on
 # if the one before failed:
 #
@@ -95,7 +95,6 @@ env_is_set() {
 say() { echo "c260-install: $*"; }
 fail() {
 	echo "c260-install: ERROR: $*" >&2
-	[ -n "${MNT_OURS:-}" ] && { sync; umount "$MNT_OURS" 2>/dev/null; }
 	echo "C260-INSTALL-RESULT: FAILED: $*"
 	exit 1
 }
@@ -173,22 +172,9 @@ H1=$(mtd_dev 0:HLOS_1)
 	fail "0:HLOS_1 holds no Arista kernel, so slot 1 could not boot as the fallback"
 [ "$pri" = 1 ] || say "WARNING: Arista calls slot ${pri:-?} its primary (pri=${pri:-unset}); installing replaces what is in slot 0, perhaps Arista's newest system. Slot 1's Arista stays as the fallback, and pri is set to 1"
 
-# the stick
-MNT_OURS=
-if [ -z "$STICK" ]; then
-	for d in /dev/sd[a-z]1 /dev/sd[a-z]; do
-		[ -b "$d" ] || continue
-		mkdir -p /mnt/c260usb
-		if mount -t vfat -o rw "$d" /mnt/c260usb 2>/dev/null; then
-			if [ -f /mnt/c260usb/c260/factory.ubi ]; then
-				MNT_OURS=/mnt/c260usb STICK=/mnt/c260usb/c260
-				break
-			fi
-			umount /mnt/c260usb
-		fi
-	done
-fi
-[ -n "$STICK" ] && [ -f "$STICK/factory.ubi" ] || fail "no factory.ubi (--stick DIR, or c260/ on a FAT32 USB stick)"
+# the images: --stick DIR, where the network installer put them
+[ -n "$STICK" ] || fail "no image directory: give --stick DIR, the directory with factory.ubi and SHA256SUMS"
+[ -f "$STICK/factory.ubi" ] || fail "no factory.ubi in $STICK"
 [ -f "$STICK/SHA256SUMS" ] || fail "no SHA256SUMS beside factory.ubi"
 want=$(awk '$2 == "factory.ubi" {print $1}' "$STICK/SHA256SUMS")
 have=$(sha256sum "$STICK/factory.ubi" | cut -d' ' -f1)
@@ -240,7 +226,6 @@ fi
 
 if [ $DRY = 1 ]; then
 	say "dry run: nothing written to flash or to the U-Boot environment"
-	[ -n "$MNT_OURS" ] && { sync; umount "$MNT_OURS"; }
 	echo "C260-INSTALL-RESULT: OK dry-run backup=${BK#$STICK/}"
 	exit 0
 fi
@@ -290,6 +275,5 @@ for vol in kernel rootfs; do
 done
 ubidetach -d 0 >/dev/null 2>&1
 
-[ -n "$MNT_OURS" ] && { sync; umount "$MNT_OURS"; }
 say "done: reboot to start OpenWrt from NAND. To boot Arista once, stop U-Boot and run arista_boot."
 echo "C260-INSTALL-RESULT: OK installed backup=${BK#$STICK/}"
