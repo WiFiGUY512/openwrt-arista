@@ -11,22 +11,30 @@ Main track only (`main/build-main.sh ipq95xx`, target qualcommbe, Linux
 
 ## What works
 
-Seen on one unit, from RAM (2026-11-10/11), unless marked otherwise.
+Seen on one unit, first from RAM (2026-11-10/11), installed since 2026-11-13; the
+firmware and Ethernet changes of 0158-0163 installed and running since 2026-11-22.
 
 - **Booting** our unsigned image with U-Boot's `bootm` (Secure Boot is on;
   Arista's own boot command checks signatures, `bootm` does not).
 - **Three QCN9224 radios** (ath12k): access points on 2.4, 5 and 6 GHz with
   Arista's board data and regulatory table (`ipq-wifi-arista_c-460`) and
-  firmware WLAN.WBE.1.4.1-00199 (`arista-c460-wifi-firmware`; OpenWrt's
-  WBE.1.6 crashes after WMI init on these single-MAC cards).
-- **The QCN9074 scan radio** (ath11k) with firmware WLAN.HK.2.5.0.1-01208
-  (every later public build stops answering at its first interface): scans
+  Qualcomm's newest public firmware, WLAN.WBE.1.6-01243
+  (`arista-c460-wifi-firmware`). 1.6 needs its 28 MiB of host memory per
+  card in one piece, so the kernel has a contiguous memory pool (`cma=512M`
+  from the device tree, 0163); given 2 MiB pieces it crashes after WMI init.
+- **The QCN9074 scan radio** (ath11k) with firmware WLAN.HK.2.9.0.1-02175,
+  Qualcomm's newest public build; it needs ath11k to send at most 58
+  channels per scan-channel-list command (0140), or it stops answering
+  at its first interface (every build from 2.7.0.1 on did): scans
   on 2.4, 5 and 6 GHz, receives in monitor mode. Its interface is off by
   default, and with no interface up it leaves the regulatory domain to
   the access-point radios (0111/0116). The scan-radio service of the other
   models (`airscan`) runs on it: networks, clients and a spectral scan on
   all three bands. No Bluetooth survey on this model.
 - **Ethernet.** lan1 at 10 Gb/s with the MAC from ART, in `br-lan` with DHCP.
+  The Rx and Tx completion ring interrupts run on all four cores (0158,
+  0160) and a full Tx ring no longer stops a queue for good (0159): about
+  7.5 Gbit/s into the AP and 9.3 out, where one core held it to 3.3.
 - **eMMC and NOR** (NOR read-only but for the U-Boot environment, which
   `fw_printenv` reads).
 - **RTC** (PCF85363), **TPM 2.0**, **Bluetooth LE** (`hci0`), **USB 2.0**
