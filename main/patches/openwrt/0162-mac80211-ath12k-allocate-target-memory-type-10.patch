@@ -1,0 +1,83 @@
+From c283e8984eff4aed13d3be7434ba0b9558a1a68e Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Fri, 27 Nov 2026 12:15:52 -0600
+Subject: [PATCH 162/163] mac80211: ath12k: allocate target memory type 10
+
+QCN9274 firmware asks for an 8 KiB region of target memory type 10
+(AFC). ath12k answers types it does not know with address 0 and the
+requested size; allocate this one like the other plain DMA regions.
+
+Carried for the Arista C-460, whose three QCN9224 run
+WLAN.WBE.1.6-01243 with it (together with a contiguous memory pool,
+which is what 1.6 needed). Whether 1.6 runs without this change was not
+tested. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...th12k-allocate-target-memory-type-10.patch | 40 +++++++++++++++++++
+ 2 files changed, 41 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 27f05060567..fe5741c04b3 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=51
++PKG_RELEASE:=52
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch b/package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch
+new file mode 100644
+index 00000000000..7ef1a5ae214
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch
+@@ -0,0 +1,40 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Sun, 22 Nov 2026 14:19:00 -0600
++Subject: [PATCH] wifi: ath12k: allocate target memory type 10 (AFC)
++
++QCN9274 firmware asks the host for an 8 KiB region of type 10
++(QMI_WLFW_AFC_MEM_V01) among its target memory requests. ath12k does not
++know the type and answers it with address 0 and the requested size,
++which the firmware is free to take for a region it may use.
++
++Allocate it like the other plain DMA regions.
++
++On the Arista C-460 (three QCN9224, single-MAC firmware) this alone did
++not make WLAN.WBE.1.6-01243 start; that needed the firmware's 28 MiB
++HOST_DDR block in one piece. The image that ran 1.6 carries both, and
++whether 1.6 also runs without this change was not tested. OpenWrt PR
++#26162 (TP-Link BE800, IPQ9574 + QCN9274) carries the same change.
++
++Assisted-by: Claude:claude-opus-5-5
++---
++--- a/drivers/net/wireless/ath/ath12k/qmi.c
+++++ b/drivers/net/wireless/ath/ath12k/qmi.c
++@@ -2651,6 +2651,7 @@
++ 		case PAGEABLE_MEM_REGION_TYPE:
++ 		case CALDB_MEM_REGION_TYPE:
++ 		case LPASS_SHARED_V01_REGION_TYPE:
+++		case AFC_MEM_REGION_TYPE:
++ 			ret = ath12k_qmi_alloc_chunk(ab, chunk);
++ 			if (ret)
++ 				goto err;
++--- a/drivers/net/wireless/ath/ath12k/qmi.h
+++++ b/drivers/net/wireless/ath/ath12k/qmi.h
++@@ -178,6 +178,7 @@
++ 	CALDB_MEM_REGION_TYPE = 0x4,
++ 	MLO_GLOBAL_MEM_REGION_TYPE = 0x8,
++ 	PAGEABLE_MEM_REGION_TYPE = 0x9,
+++	AFC_MEM_REGION_TYPE = 0xa,
++ 	LPASS_SHARED_V01_REGION_TYPE = 0xb,
++ };
++ 
+-- 
+2.43.0
+
