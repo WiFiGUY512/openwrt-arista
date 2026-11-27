@@ -1,0 +1,95 @@
+From 7b4a3d5078b36782d949eaf25200e9fc07a6ceda Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sat, 21 Nov 2026 16:31:43 -0600
+Subject: [PATCH 160/163] qualcommbe: edma: spread the Tx completion ring
+ interrupts over the cores
+
+The EDMA driver gives each port one Tx descriptor ring per core and each
+of those its own Tx completion ring, but nothing assigns the completion
+interrupts to the cores, so all of them are serviced on CPU 0. A device
+that sends from every core (an access point forwarding Wi-Fi traffic to
+its uplink, or local traffic) then has CPU 0 doing all the Tx
+completions on top of the rest.
+
+Add a patch that sets the affinity (and hint) of each Tx completion ring
+interrupt to the core whose Tx ring it serves, and clears the hint
+before the interrupts are freed, the way the Rx ring patch does for the
+Rx descriptor rings.
+
+Arista C-460 (IPQ9574, 10G uplink, kernel 6.18.60), with the affinities
+set at run time through /proc/irq: sending 9.3 Gbit/s of TCP from the
+device, CPU 0 was 92-94% busy (88-91% softirq) with only the Rx rings
+placed, and 59% (36%) with the Tx completion rings placed as well, the
+other cores at 55-68%. A 6 GHz client's TCP through the access point to
+a 10G host went from 1.62 to 2.03 Gbit/s down and from 2.59 to 2.97 up
+(medians) with both sets of rings placed.
+
+Assisted-by: Claude:claude-mythos-5-2
+---
+ ...ompletion-ring-interrupts-over-cores.patch | 54 +++++++++++++++++++
+ 1 file changed, 54 insertions(+)
+ create mode 100644 target/linux/qualcommbe/patches-6.18/0371-net-ethernet-qualcomm-edma-spread-Tx-completion-ring-interrupts-over-cores.patch
+
+diff --git a/target/linux/qualcommbe/patches-6.18/0371-net-ethernet-qualcomm-edma-spread-Tx-completion-ring-interrupts-over-cores.patch b/target/linux/qualcommbe/patches-6.18/0371-net-ethernet-qualcomm-edma-spread-Tx-completion-ring-interrupts-over-cores.patch
+new file mode 100644
+index 00000000000..160cae75d6f
+--- /dev/null
++++ b/target/linux/qualcommbe/patches-6.18/0371-net-ethernet-qualcomm-edma-spread-Tx-completion-ring-interrupts-over-cores.patch
+@@ -0,0 +1,54 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Sat, 21 Nov 2026 16:40:00 -0600
++Subject: [PATCH] net: ethernet: qualcomm: edma: spread Tx completion ring
++ interrupts over the cores
++
++Each port has one Tx descriptor ring per core, and each of those has its
++own Tx completion ring (edma_cfg_tx_fill_per_port_tx_map()). Nothing
++assigns the completion interrupts to the cores, so all of them are
++serviced on the boot CPU, on top of whatever else runs there.
++
++Set the affinity (and hint) of each Tx completion ring interrupt to the
++core whose Tx ring it serves when the interrupts are requested, and
++clear the hint before they are freed, as is done for the Rx descriptor
++rings. User space (irqbalance, /proc/irq) can still override it.
++
++On an IPQ9574 access point (Arista C-460, 10G uplink) with these
++affinities set by hand, sending 9.3 Gbit/s of TCP from the device left
++CPU 0 59% busy instead of 92-94%.
++
++---
++--- a/drivers/net/ethernet/qualcomm/ppe/edma.c
+++++ b/drivers/net/ethernet/qualcomm/ppe/edma.c
++@@ -399,6 +399,14 @@
++ 			goto txcmpl_ring_intr_req_fail;
++ 		}
++ 
+++		/* Each Tx completion ring serves the Tx descriptor ring of one
+++		 * core (see edma_cfg_tx_fill_per_port_tx_map()), so steer its
+++		 * interrupt to that core instead of leaving them all on the
+++		 * boot CPU.
+++		 */
+++		irq_set_affinity_and_hint(edma_ctx->intr_info.intr_txcmpl[i],
+++					  cpumask_of(i % num_possible_cpus()));
+++
++ 		pr_debug("TXCMPL ring: %d IRQ:%d request success: %s\n",
++ 			 txcmpl->ring_start + i,
++ 			 edma_ctx->intr_info.intr_txcmpl[i],
++@@ -477,6 +485,7 @@
++ rxdesc_irq_name_alloc_fail:
++ 	for (i = 0; i < txcmpl->num_rings; i++) {
++ 		synchronize_irq(edma_ctx->intr_info.intr_txcmpl[i]);
+++		irq_update_affinity_hint(edma_ctx->intr_info.intr_txcmpl[i], NULL);
++ 		free_irq(edma_ctx->intr_info.intr_txcmpl[i],
++ 			 (void *)&edma_ctx->txcmpl_rings[i]);
++ 	}
++@@ -797,6 +806,7 @@
++ 	/* Free IRQ for Tx cmpl rings. */
++ 	for (i = 0; i < txcmpl->num_rings; i++) {
++ 		synchronize_irq(edma_ctx->intr_info.intr_txcmpl[i]);
+++		irq_update_affinity_hint(edma_ctx->intr_info.intr_txcmpl[i], NULL);
++ 
++ 		free_irq(edma_ctx->intr_info.intr_txcmpl[i],
++ 			 (void *)&edma_ctx->txcmpl_rings[i]);
+-- 
+2.43.0
+
