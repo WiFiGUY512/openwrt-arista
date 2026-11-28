@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sat, 28 Nov 2026 11:43:30 -0600
+Subject: [PATCH 164/165] ipq40xx: ipqess: enable threaded NAPI once the NAPIs
+ have IDs
+
+Since Linux 6.13 a NAPI gets its ID in napi_enable(), and a NAPI thread
+is named napi/<dev>-<ID> when it is created. 704 enables threaded NAPI
+at the end of probe, before ipqess_open() enables the NAPIs, so on 6.18
+all eight NAPI threads of eth0 are named napi/eth0-0.
+
+Packet steering gives each RX NAPI thread of a multi-queue device a CPU
+of its own and steers its queue's RPS to the next CPU (#17611), and it
+tells the RX threads from the TX ones by the ID in their names. With
+every thread named napi/eth0-0 it finds no RX thread, pins all eight to
+one CPU and steers every RX queue to one other CPU, so two of the four
+cores do all the forwarding. On an IPQ4019 the first of them also takes
+both radios' interrupts.
+
+Enable threaded mode in ipqess_open() after the NAPIs are enabled, so
+the threads are named after their NAPIs again, as on 6.12.
+
+Measured on an Arista O-105 (IPQ4019, kernel 6.18.60), with the threads
+made at run time the way this change makes them (eth0's threaded mode
+switched off and on while eth0 is up): the RX threads came up as
+napi/eth0-11 to napi/eth0-14 and packet steering placed them on four
+CPUs; one 5 GHz client's upload (iperf3 -P 4) rose from 435-469 to
+525-579 Mbit/s.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ ...qess-enable-threaded-NAPI-by-default.patch | 26 +++++++++++++------
+ 1 file changed, 18 insertions(+), 8 deletions(-)
+
+diff --git a/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch b/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch
+index 4297635..34f64e1 100644
+--- a/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch
++++ b/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch
+@@ -9,10 +9,16 @@ default.
+ We do however need to move the __napi_schedule() after HW IRQ has been
+ cleared in order to avoid concurency issues.
+ 
++Threaded mode is enabled in ipqess_open() once the NAPIs are enabled.
++A NAPI gets its ID in napi_enable() since Linux 6.13 (napi_config), and
++its thread is named napi/<dev>-<ID> when it is created. Enabled in
++probe, every thread was named napi/eth0-0, so packet steering could not
++tell the RX threads apart and put all of them on one CPU.
++
+ Signed-off-by: Robert Marko <robimarko@gmail.com>
+ ---
+- drivers/net/ethernet/qualcomm/ipqess/ipqess.c | 6 ++++--
+- 1 file changed, 4 insertions(+), 2 deletions(-)
++ drivers/net/ethernet/qualcomm/ipqess/ipqess.c | 10 ++++++++--
++ 1 file changed, 8 insertions(+), 2 deletions(-)
+ 
+ --- a/drivers/net/ethernet/qualcomm/ipqess/ipqess.c
+ +++ b/drivers/net/ethernet/qualcomm/ipqess/ipqess.c
+@@ -38,12 +44,16 @@ Signed-off-by: Robert Marko <robimarko@gmail.com>
+  	}
+  
+  	return IRQ_HANDLED;
+-@@ -1296,6 +1296,8 @@ static int ipqess_axi_probe(struct platf
+- 	if (err)
+- 		goto err_notifier_unregister;
++@@ -616,6 +616,12 @@ static int ipqess_open(struct net_device
++ 		napi_enable(&ess->rx_ring[i].napi_rx);
++ 	}
+  
+++	/* A NAPI gets its ID in napi_enable(), and a NAPI thread is named
+++	 * after the ID its NAPI has when the thread is created: enable
+++	 * threaded mode once the NAPIs have their IDs.
+++	 */
+ +	dev_set_threaded(netdev, NETDEV_NAPI_THREADED_ENABLED);
+ +
+- 	return 0;
+- 
+- err_notifier_unregister:
++ 	ipqess_irq_enable(ess);
++ 	phylink_start(ess->phylink);
++ 	netif_tx_start_all_queues(netdev);
+-- 
+2.43.0
+
