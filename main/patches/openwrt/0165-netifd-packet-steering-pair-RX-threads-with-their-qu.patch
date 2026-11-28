@@ -36,8 +36,8 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/network/config/netifd/Makefile        |  2 +-
- .../usr/libexec/network/packet-steering.uc    | 45 ++++++++++++++++---
- 2 files changed, 39 insertions(+), 8 deletions(-)
+ .../usr/libexec/network/packet-steering.uc    | 54 +++++++++++++++++-----
+ 2 files changed, 44 insertions(+), 12 deletions(-)
 
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
 index 4a4a709..6e918f9 100644
@@ -53,7 +53,7 @@ index 4a4a709..6e918f9 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
 diff --git a/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc b/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
-index 32d9d3d..b93fc28 100755
+index 32d9d3d..9735497 100755
 --- a/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
 +++ b/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
 @@ -11,6 +11,7 @@ let disable;
@@ -64,7 +64,23 @@ index 32d9d3d..b93fc28 100755
  
  while (length(ARGV) > 0) {
  	let arg = shift(ARGV);
-@@ -207,17 +208,34 @@ for (let path in glob("/proc/*/exe")) {
+@@ -126,12 +127,13 @@ function cpu_add_weight(cpu_id, weight)
+ 	}
+ }
+ 
+-function get_next_cpu(weight, prev_cpu)
++function get_next_cpu(weight, prev_cpu, pool)
+ {
+ 	if (disable)
+ 		return 0;
+ 
+-	let sort_cpus = sort(slice(cpus), (a, b) => a.load - b.load);
++	let sort_cpus = filter(cpus, (cpu) => !pool || index(pool, cpu.id) >= 0);
++	sort_cpus = sort(sort_cpus, (a, b) => a.load - b.load);
+ 	let idx = 0;
+ 
+ 	if (prev_cpu != null && sort_cpus[idx].id == prev_cpu)
+@@ -207,19 +209,36 @@ for (let path in glob("/proc/*/exe")) {
  	}
  }
  
@@ -102,9 +118,12 @@ index 32d9d3d..b93fc28 100755
 +		if (num >= length(pool))
 +			cpu = pool[i % length(pool)];
  		else if (task)
- 			cpu = get_next_cpu(napi_weight);
+-			cpu = get_next_cpu(napi_weight);
++			cpu = get_next_cpu(napi_weight, null, pool);
  		else
-@@ -228,8 +246,8 @@ function assign_dev_queues_cpu(dev) {
+ 			cpu = -1;
+ 		set_task_cpu(task, cpu);
+@@ -228,12 +247,12 @@ function assign_dev_queues_cpu(dev) {
  		if (!rxq)
  			continue;
  
@@ -115,7 +134,12 @@ index 32d9d3d..b93fc28 100755
  		else if (all_cpus)
  			cpu = -1;
  		else
-@@ -371,6 +389,19 @@ function assign_dev_cpu(dev) {
+-			cpu = get_next_cpu(napi_weight, cpu);
++			cpu = get_next_cpu(napi_weight, cpu, pool);
+ 		for (let netdev in dev.netdev)
+ 			set_netdev_cpu(netdev, cpu, rxq);
+ 	}
+@@ -371,6 +390,19 @@ function assign_dev_cpu(dev) {
  	}
  }
  
@@ -137,4 +161,3 @@ index 32d9d3d..b93fc28 100755
  	let dev = phys_devs[devname];
 -- 
 2.43.0
-
