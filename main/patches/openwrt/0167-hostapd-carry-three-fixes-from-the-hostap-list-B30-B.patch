@@ -1,0 +1,326 @@
+From 947aa67a4ae13bda37571ab05ea54f40608b80ea Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 29 Nov 2026 19:49:41 -0600
+Subject: [PATCH] hostapd: carry three fixes from the hostap list (B30, B136,
+ B140)
+
+The three of openwrt/openwrt#26494 that the port did not carry yet (its
+891, the ACS fallback, is 0081):
+- 890 (B30): a hidden SSID is no longer shown in unsolicited broadcast
+  Probe Responses, which a 6 GHz BSS sends in place of FILS discovery
+  frames.
+- 892 (B140): the VLAN link-event socket is opened only for a BSS that
+  has VLANs, so a radio with several BSSes and dynamic VLAN off no longer
+  logs "vlan_event_receive: recvfrom failed: No buffer space available".
+  In hostap main since then as 8c2c545.
+- 893 (B136): a control interface directory the daemon may not remove
+  (the jailed hostapd and /var/run/hostapd) is left without an error at
+  daemon.err.
+Each was tested on hostap main on 2026-11-04 before it went to the list.
+Refreshed on hostapd 2026.08.07~831364bf after the port's own patches,
+no fuzz. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/network/services/hostapd/Makefile     |   2 +-
+ ...nsolicited-broadcast-Probe-Responses.patch | 119 ++++++++++++++++++
+ ...socket-only-for-a-BSS-that-has-VLANs.patch |  48 +++++++
+ ...tory-without-permission-to-remove-it.patch |  91 ++++++++++++++
+ 4 files changed, 259 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch
+ create mode 100644 package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch
+ create mode 100644 package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch
+
+diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
+index 5bcec84421..0482b2578a 100644
+--- a/package/network/services/hostapd/Makefile
++++ b/package/network/services/hostapd/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=hostapd
+-PKG_RELEASE:=19
++PKG_RELEASE:=20
+ 
+ PKG_SOURCE_URL:=https://w1.fi/hostap.git
+ PKG_SOURCE_PROTO:=git
+diff --git a/package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch b/package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch
+new file mode 100644
+index 0000000000..f5e3d6e086
+--- /dev/null
++++ b/package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch
+@@ -0,0 +1,119 @@
++From 576b4a777e91037983363b9a0d0e219c2f488cb4 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Wed, 4 Nov 2026 03:32:40 -0600
++Subject: [PATCH] Do not show a hidden SSID in unsolicited broadcast Probe
++ Responses
++
++hostapd_unsol_bcast_probe_resp() builds the 6 GHz unsolicited broadcast
++Probe Response frame template with the SSID element of a solicited
++Probe Response frame, which always carries the actual SSID. With
++ignore_broadcast_ssid set, the Beacon frames hide the SSID, but the
++unsolicited broadcast Probe Response frames, sent to all every
++unsol_bcast_probe_resp_interval, show it.
++
++Write the SSID element of the unsolicited template as in Beacon frames:
++empty with ignore_broadcast_ssid=1, zeroed with 2. Move that code from
++ieee802_11_build_ap_params() into a helper for both. Solicited Probe
++Response frames and the Probe Response offload template keep the
++actual SSID.
++
++Tested on an Arista W-318 (ath11k, QCN9072) on 6 GHz channel 37 with
++a hidden BSS and unsol_bcast_probe_resp_interval=20, reading the
++templates hostapd passes to nl80211 (nlmon). Before, the unsolicited
++template carried the SSID while the Beacon frame head had an empty
++SSID element. After, both have an empty SSID element, or with
++ignore_broadcast_ssid=2 a zeroed one of the SSID's length. Without
++ignore_broadcast_ssid, both carry the SSID as before.
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++ src/ap/beacon.c | 49 ++++++++++++++++++++++++++++++-------------------
++ 1 file changed, 30 insertions(+), 19 deletions(-)
++
++--- a/src/ap/beacon.c
+++++ b/src/ap/beacon.c
++@@ -88,6 +88,29 @@ static u8 ieee802_11_erp_info(struct hos
++ }
++ 
++ 
+++/* SSID element; hide_ssid applies ignore_broadcast_ssid as in Beacon frames */
+++static u8 * hostapd_eid_ssid(struct hostapd_data *hapd, u8 *pos,
+++			     bool hide_ssid)
+++{
+++	*pos++ = WLAN_EID_SSID;
+++	if (hide_ssid && hapd->conf->ignore_broadcast_ssid == 2) {
+++		/* clear the data, but keep the correct length of the SSID */
+++		*pos++ = hapd->conf->ssid.ssid_len;
+++		os_memset(pos, 0, hapd->conf->ssid.ssid_len);
+++		pos += hapd->conf->ssid.ssid_len;
+++	} else if (hide_ssid && hapd->conf->ignore_broadcast_ssid) {
+++		*pos++ = 0; /* empty SSID */
+++	} else {
+++		*pos++ = hapd->conf->ssid.ssid_len;
+++		os_memcpy(pos, hapd->conf->ssid.ssid,
+++			  hapd->conf->ssid.ssid_len);
+++		pos += hapd->conf->ssid.ssid_len;
+++	}
+++
+++	return pos;
+++}
+++
+++
++ static u8 * hostapd_eid_ds_params(struct hostapd_data *hapd, u8 *eid)
++ {
++ 	enum hostapd_hw_mode hw_mode = hapd->iconf->hw_mode;
++@@ -719,6 +742,8 @@ static size_t he_elem_len(struct hostapd
++ struct probe_resp_params {
++ 	const struct ieee80211_mgmt *req;
++ 	bool is_p2p;
+++	/* Unsolicited broadcast Probe Response template */
+++	bool unsol_bcast;
++ 
++ 	/* Generated IEs will be included inside an ML element */
++ 	struct hostapd_data *mld_ap;
++@@ -847,11 +872,9 @@ static u8 * hostapd_probe_resp_fill_elem
++ 	hapd = hostapd_mbssid_get_tx_bss(hapd);
++ 	epos = pos + len;
++ 
++-	*pos++ = WLAN_EID_SSID;
++-	*pos++ = hapd->conf->ssid.ssid_len;
++-	os_memcpy(pos, hapd->conf->ssid.ssid,
++-		  hapd->conf->ssid.ssid_len);
++-	pos += hapd->conf->ssid.ssid_len;
+++	/* An unsolicited broadcast Probe Response frame is sent to all, like
+++	 * a Beacon frame, so it must not show the SSID a Beacon frame hides. */
+++	pos = hostapd_eid_ssid(hapd, pos, params->unsol_bcast);
++ 
++ 	/* Supported rates */
++ 	pos = hostapd_eid_supp_rates(hapd, pos);
++@@ -1910,6 +1933,7 @@ u8 * hostapd_unsol_bcast_probe_resp(stru
++ 	os_memset(&probe_params, 0, sizeof(probe_params));
++ 	probe_params.req = NULL;
++ 	probe_params.is_p2p = false;
+++	probe_params.unsol_bcast = true;
++ 	probe_params.known_bss = NULL;
++ 	probe_params.known_bss_len = 0;
++ 	probe_params.mld_ap = NULL;
++@@ -2375,20 +2399,7 @@ int ieee802_11_build_ap_params(struct ho
++ 	pos = &head->u.beacon.variable[0];
++ 
++ 	/* SSID */
++-	*pos++ = WLAN_EID_SSID;
++-	if (hapd->conf->ignore_broadcast_ssid == 2) {
++-		/* clear the data, but keep the correct length of the SSID */
++-		*pos++ = hapd->conf->ssid.ssid_len;
++-		os_memset(pos, 0, hapd->conf->ssid.ssid_len);
++-		pos += hapd->conf->ssid.ssid_len;
++-	} else if (hapd->conf->ignore_broadcast_ssid) {
++-		*pos++ = 0; /* empty SSID */
++-	} else {
++-		*pos++ = hapd->conf->ssid.ssid_len;
++-		os_memcpy(pos, hapd->conf->ssid.ssid,
++-			  hapd->conf->ssid.ssid_len);
++-		pos += hapd->conf->ssid.ssid_len;
++-	}
+++	pos = hostapd_eid_ssid(hapd, pos, true);
++ 
++ 	/* Supported rates */
++ 	pos = hostapd_eid_supp_rates(hapd, pos);
+diff --git a/package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch b/package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch
+new file mode 100644
+index 0000000000..dfd05ec79b
+--- /dev/null
++++ b/package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch
+@@ -0,0 +1,48 @@
++From 8c2c545a846433e06463a6b57a031f62d89ea924 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Wed, 4 Nov 2026 09:37:45 -0600
++Subject: [PATCH] VLAN: Open the link event socket only for a BSS that has
++ VLANs
++
++vlan_init() opens a NETLINK_ROUTE socket in the RTMGRP_LINK group for
++every BSS when hostapd is built with CONFIG_FULL_DYNAMIC_VLAN, whether
++or not the BSS uses VLANs. Its events matter only to the BSS's VLAN
++interfaces: vlan_newlink() and vlan_dellink() match them against
++conf->vlan. A BSS with dynamic_vlan disabled, no per_sta_vif and no
++VLAN list receives every link event in the system and uses none. When
++hostapd is busy during a burst of link events, each of these sockets
++overflows, and each BSS logs "VLAN: vlan_event_receive: recvfrom
++failed: No buffer space available" at error level.
++
++Open the socket only when the BSS can have VLAN interfaces. The rest
++of the VLAN setup in vlan_init() already depends on the same settings,
++and vlan_init() runs only at BSS setup.
++
++Tested on OpenWrt (wpad, 4 BSSes without VLANs, on an Arista W-318).
++hostapd held 5 NETLINK_ROUTE link sockets before (one per BSS and the
++driver's) and 1 after. With hostapd stopped during 1000 up/down
++toggles of a test bridge, the 4 per-BSS sockets overflowed and each
++logged the error. With this change only the driver's socket
++overflowed; it logs "netlink: Link events lost, request the link
++state" and recovers.
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++ src/ap/vlan_init.c | 5 ++++-
++ 1 file changed, 4 insertions(+), 1 deletion(-)
++
++--- a/src/ap/vlan_init.c
+++++ b/src/ap/vlan_init.c
++@@ -139,7 +139,10 @@ static void vlan_dynamic_remove(struct h
++ int vlan_init(struct hostapd_data *hapd)
++ {
++ #ifdef CONFIG_FULL_DYNAMIC_VLAN
++-	hapd->full_dynamic_vlan = full_dynamic_vlan_init(hapd);
+++	/* Only a BSS that can have VLAN interfaces needs their link events */
+++	if (hapd->conf->ssid.dynamic_vlan != DYNAMIC_VLAN_DISABLED ||
+++	    hapd->conf->ssid.per_sta_vif || hapd->conf->vlan)
+++		hapd->full_dynamic_vlan = full_dynamic_vlan_init(hapd);
++ #endif /* CONFIG_FULL_DYNAMIC_VLAN */
++ 
++ 	if ((hapd->conf->ssid.dynamic_vlan != DYNAMIC_VLAN_DISABLED ||
+diff --git a/package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch b/package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch
+new file mode 100644
+index 0000000000..eecff56878
+--- /dev/null
++++ b/package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch
+@@ -0,0 +1,91 @@
++From 3f5ffaa3c07d5b18a54722a986e6f7eb0a7bf9f4 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Wed, 4 Nov 2026 01:26:11 -0600
++Subject: [PATCH] Leave a control interface directory without permission to
++ remove it
++
++hostapd and wpa_supplicant try to remove their control interface
++directory when the last interface using it goes away, and report any
++failure other than ENOTEMPTY as an error. A process that dropped its
++privileges, as OpenWrt runs both (user network, in a jail), cannot
++remove a directory that was created for it in a root-owned parent
++(/var/run/hostapd), so every time the last interface goes it logs
++
++  rmdir[ctrl_interface=/var/run/hostapd]: Permission denied
++
++The directory is not this process's to remove, as when it is not empty:
++treat EACCES and EPERM the same way, at debug level, with the reason.
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++ hostapd/ctrl_iface.c             | 24 ++++++++++++++----------
++ wpa_supplicant/ctrl_iface_unix.c |  9 +++++----
++ 2 files changed, 19 insertions(+), 14 deletions(-)
++
++--- a/hostapd/ctrl_iface.c
+++++ b/hostapd/ctrl_iface.c
++@@ -5288,9 +5288,11 @@ void hostapd_mld_ctrl_iface_deinit(struc
++ 
++ 		if (mld->ctrl_interface &&
++ 		    rmdir(mld->ctrl_interface) < 0) {
++-			if (errno == ENOTEMPTY) {
+++			if (errno == ENOTEMPTY || errno == EACCES ||
+++			    errno == EPERM) {
++ 				wpa_printf(MSG_DEBUG,
++-					   "MLD control interface directory not empty - leaving it behind");
+++					   "MLD control interface directory %s not removed (%s) - leaving it behind",
+++					   mld->ctrl_interface, strerror(errno));
++ 			} else {
++ 				wpa_printf(MSG_ERROR,
++ 					   "rmdir[ctrl_interface=%s]: %s",
++@@ -5636,10 +5638,11 @@ void hostapd_ctrl_iface_deinit(struct ho
++ 
++ 		if (hapd->conf->ctrl_interface &&
++ 		    rmdir(hapd->conf->ctrl_interface) < 0) {
++-			if (errno == ENOTEMPTY) {
++-				wpa_printf(MSG_DEBUG, "Control interface "
++-					   "directory not empty - leaving it "
++-					   "behind");
+++			if (errno == ENOTEMPTY || errno == EACCES ||
+++			    errno == EPERM) {
+++				wpa_printf(MSG_DEBUG,
+++					   "Control interface directory %s not removed (%s) - leaving it behind",
+++					   hapd->conf->ctrl_interface, strerror(errno));
++ 			} else {
++ 				wpa_printf(MSG_ERROR,
++ 					   "rmdir[ctrl_interface=%s]: %s",
++@@ -6403,10 +6406,11 @@ void hostapd_global_ctrl_iface_deinit(st
++ 
++ 		if (interfaces->global_iface_path &&
++ 		    rmdir(interfaces->global_iface_path) < 0) {
++-			if (errno == ENOTEMPTY) {
++-				wpa_printf(MSG_DEBUG, "Control interface "
++-					   "directory not empty - leaving it "
++-					   "behind");
+++			if (errno == ENOTEMPTY || errno == EACCES ||
+++			    errno == EPERM) {
+++				wpa_printf(MSG_DEBUG,
+++					   "Control interface directory %s not removed (%s) - leaving it behind",
+++					   interfaces->global_iface_path, strerror(errno));
++ 			} else {
++ 				wpa_printf(MSG_ERROR,
++ 					   "rmdir[ctrl_interface=%s]: %s",
++--- a/wpa_supplicant/ctrl_iface_unix.c
+++++ b/wpa_supplicant/ctrl_iface_unix.c
++@@ -888,10 +888,11 @@ void wpa_supplicant_ctrl_iface_deinit(st
++ 			dir = buf;
++ 
++ 		if (rmdir(dir) < 0) {
++-			if (errno == ENOTEMPTY) {
++-				wpa_printf(MSG_DEBUG, "Control interface "
++-					   "directory not empty - leaving it "
++-					   "behind");
+++			if (errno == ENOTEMPTY || errno == EACCES ||
+++			    errno == EPERM) {
+++				wpa_printf(MSG_DEBUG,
+++					   "Control interface directory %s not removed (%s) - leaving it behind",
+++					   dir, strerror(errno));
++ 			} else {
++ 				wpa_printf(MSG_ERROR,
++ 					   "rmdir[ctrl_interface=%s]: %s",
+-- 
+2.43.0
+
