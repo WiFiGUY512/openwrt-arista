@@ -29,20 +29,26 @@ matched the fallback's on 5 GHz channels 36-165 and 2.4 GHz 1-11. Not
 yet run from an image: the unsquashfs path, the first-boot run and no
 rerun at the next boot.
 
+Build 255 on the lab C-130 (2026-11-30): unsquashfs 4.7.5 stopped with
+"Requested memory size too large" (its default is more than 75% of the
+C-130's 468 MB), so the hook found no files and wrote nothing. It now
+passes -mem 32M; with it unsquashfs takes both files from the slot 1
+image on the unit.
+
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
- .../lib/preinit/85_mojo_c130_board_data       | 123 ++++++++++++++++++
+ .../lib/preinit/85_mojo_c130_board_data       | 125 ++++++++++++++++++
  target/linux/ipq806x/image/generic.mk         |   2 +-
- 2 files changed, 124 insertions(+), 1 deletion(-)
+ 2 files changed, 126 insertions(+), 1 deletion(-)
  create mode 100644 target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data
 
 diff --git a/target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data b/target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data
 new file mode 100644
-index 0000000000..5700fd8f4d
+index 0000000000..818b2b9fa7
 --- /dev/null
 +++ b/target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,125 @@
 +#!/bin/sh
 +#
 +# Arista C-130 (Mojo C-130): the two QCA9994s' own board data, from the
@@ -136,7 +142,9 @@ index 0000000000..5700fd8f4d
 +			# rejects, so it cannot be mounted: unsquashfs reads it.
 +			node=/dev/$vol
 +			[ -c "$node" ] || mknod "$node" c $(sed 's/:/ /' /sys/class/ubi/$vol/dev)
-+			unsquashfs -n -d "$tmp/fs" "$node" "$fw/$f5" "$fw/$f2" > /dev/null 2>&1
++			# -mem: by default unsquashfs 4.7 asks for more than 75% of
++			# the C-130's 468 MB and stops ("Requested memory size too large").
++			unsquashfs -mem 32M -n -d "$tmp/fs" "$node" "$fw/$f5" "$fw/$f2" > /dev/null 2>&1
 +			cp "$tmp/fs/$fw/$f5" "$tmp/1.bin" 2>/dev/null
 +			cp "$tmp/fs/$fw/$f2" "$tmp/2.bin" 2>/dev/null
 +		fi
