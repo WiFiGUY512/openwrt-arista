@@ -1,0 +1,94 @@
+From 8127ab12d688df5343c32783be2dcb7cf12c901b Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 30 Nov 2026 00:21:30 -0600
+Subject: [PATCH] hostapd: set FT RSNXE Used only when the AP advertises an
+ RSNXE
+
+RSNXE Used in the FTE of an FT Reassociation Response tells the station
+that the AP uses the RSNXE in its Beacon and Probe Response frames, and
+wpa_supplicant checks that. hostapd sets it whenever sae_pwe is 1 or 2,
+for any AKM, including a BSS that advertises no RSNXE: one without an
+SAE AKM, or a WPA3 compatibility BSS (psk-sae-compat sets
+rsn_override_omit_rsnxe=1 with sae_pwe 2) for a station on the base
+RSNE. wpa_supplicant then rejects every FT Reassociation Response ("FT:
+FTE indicated that AP uses RSNXE, but RSNXE was not included in
+Beacon/Probe Response frames") and deauthenticates with reason 13.
+
+Add patch 934, the fix as openwrt/openwrt#26653 carries it (sent to the
+hostap list, archive 2026-November/045921): set RSNXE Used only when
+the AP's Beacon and Probe Response frames carry an RSNXE. It replaces
+the port's earlier version of this fix (076), which the PR has since
+reworked.
+
+Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/network/services/hostapd/Makefile     |  2 +-
+ ...only-when-the-AP-advertises-an-RSNXE.patch | 43 +++++++++++++++++++
+ 2 files changed, 44 insertions(+), 1 deletion(-)
+ create mode 100755 package/network/services/hostapd/patches/934-FT-Set-RSNXE-Used-only-when-the-AP-advertises-an-RSNXE.patch
+
+diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
+index 5c1730bbe6..dc33b428ce 100644
+--- a/package/network/services/hostapd/Makefile
++++ b/package/network/services/hostapd/Makefile
+@@ -5,7 +5,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=hostapd
+-PKG_RELEASE:=15
++PKG_RELEASE:=16
+ 
+ PKG_SOURCE_URL:=https://w1.fi/hostap.git
+ PKG_SOURCE_PROTO:=git
+diff --git a/package/network/services/hostapd/patches/934-FT-Set-RSNXE-Used-only-when-the-AP-advertises-an-RSNXE.patch b/package/network/services/hostapd/patches/934-FT-Set-RSNXE-Used-only-when-the-AP-advertises-an-RSNXE.patch
+new file mode 100755
+index 0000000000..0bf2f461e7
+--- /dev/null
++++ b/package/network/services/hostapd/patches/934-FT-Set-RSNXE-Used-only-when-the-AP-advertises-an-RSNXE.patch
+@@ -0,0 +1,43 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Sun, 1 Nov 2026 22:20:32 -0600
++Subject: [PATCH] FT: Set RSNXE Used only when the AP advertises an RSNXE
++
++RSNXE Used in the FTE of an FT Reassociation Response indicates that the
++AP uses the RSNXE in other frames (commit 51d1924bd), and wpa_supplicant
++checks it against the RSNXE of the Beacon and Probe Response frames. The
++AP set it whenever sae_pwe was 1 or 2. A BSS without an SAE AKM, for
++example FT-EAP or FT-PSK, usually has no extended RSN capability to
++advertise and thus no RSNXE, but with sae_pwe set its responses still
++announced one. wpa_supplicant then rejected every FT Reassociation
++Response ("FT: FTE indicated that AP uses RSNXE, but RSNXE was not
++included in Beacon/Probe Response frames") and deauthenticated with
++reason 13 (invalid element). OpenWrt 25.12.2 sets sae_pwe=2 on WPA3 and
++WPA2/WPA3 Enterprise BSSs, so FT-EAP roams to such APs failed.
++
++Set RSNXE Used only when the Beacon and Probe Response frames carry an
++RSNXE: it is not omitted with rsn_override_omit_rsnxe, and the AP has an
++extended RSN capability to advertise. The response to a STA that sent no
++RSNXE is unchanged.
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++ src/ap/wpa_auth_ft.c | 5 +++++
++ 1 file changed, 5 insertions(+)
++
++--- a/src/ap/wpa_auth_ft.c
+++++ b/src/ap/wpa_auth_ft.c
++@@ -2710,7 +2710,12 @@ u8 * wpa_sm_write_assoc_resp_ies(struct
++ 		anonce = NULL;
++ 		snonce = NULL;
++ 	}
+++	/* RSNXE Used indicates that the AP uses the RSNXE in other frames, so
+++	 * only an AP whose Beacon and Probe Response frames carry an RSNXE
+++	 * may set it. */
++ 	rsnxe_used = (auth_alg == WLAN_AUTH_FT) &&
+++		!conf->rsn_override_omit_rsnxe &&
+++		wpa_write_rsnxe(conf, rsnxe_buf, sizeof(rsnxe_buf)) > 0 &&
++ 		(conf->sae_pwe == SAE_PWE_HASH_TO_ELEMENT ||
++ 		 conf->sae_pwe == SAE_PWE_BOTH);
++ #ifdef CONFIG_TESTING_OPTIONS
