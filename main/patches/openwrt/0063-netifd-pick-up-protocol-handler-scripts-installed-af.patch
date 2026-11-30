@@ -1,4 +1,4 @@
-From bbad54a6ace86ea7cec4145239c92dc2dcf71baa Mon Sep 17 00:00:00 2001
+From 10f0dde940f0a13c667eddabf4e8f3fd07558609 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 03:26:56 -0600
 Subject: [PATCH] netifd: pick up protocol handler scripts installed after the
@@ -178,6 +178,3 @@ index 0000000000..26caf9bfed
 ++	netifd_init_script_handlers(proto_fd, proto_shell_add_handler,
 ++				    proto_shell_script_seen);
 + }
--- 
-2.43.0
-

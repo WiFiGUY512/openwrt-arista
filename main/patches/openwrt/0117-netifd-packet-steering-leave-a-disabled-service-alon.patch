@@ -1,8 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From bf94833838d4cc751bae9aea192acca0155221b9 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 12 Nov 2026 07:47:46 -0600
-Subject: [PATCH 117/118] netifd: packet steering: leave a disabled service
- alone
+Subject: [PATCH] netifd: packet steering: leave a disabled service alone
 
 rc.common's reload() runs reload_service whether the service is
 enabled or not, while the interface trigger exists only for a running
@@ -19,7 +18,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
-index 40c1ffafce4..4a4a709d6fb 100644
+index 40c1ffafce..4a4a709d6f 100644
 --- a/package/network/config/netifd/Makefile
 +++ b/package/network/config/netifd/Makefile
 @@ -1,7 +1,7 @@
@@ -32,7 +31,7 @@ index 40c1ffafce4..4a4a709d6fb 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
 diff --git a/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering b/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering
-index 32f391381be..08bbdc0e46f 100644
+index 32f391381b..08bbdc0e46 100644
 --- a/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering
 +++ b/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering
 @@ -5,6 +5,7 @@
@@ -43,6 +42,3 @@ index 32f391381be..08bbdc0e46f 100644
  
  PENDING=/var/run/packet-steering.pending
  [ -e "$PENDING" ] && exit 0
--- 
-2.43.0
-

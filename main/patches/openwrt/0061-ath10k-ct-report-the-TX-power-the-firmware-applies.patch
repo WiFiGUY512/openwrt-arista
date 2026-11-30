@@ -1,4 +1,4 @@
-From b17ae37ee5598b2e65d90b240dd022d84ea9604d Mon Sep 17 00:00:00 2001
+From f1f5d1fcae6ae06c2a36f9efd388f4e2f29e3d65 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 03:22:24 -0600
 Subject: [PATCH] ath10k-ct: report the TX power the firmware applies
@@ -124,6 +124,3 @@ index 0000000000..77b43e9929
 + 	.set_bitrate_mask		= ath10k_mac_op_set_bitrate_mask,
 + 	.link_sta_rc_update		= ath10k_sta_rc_update,
 + 	.offset_tsf			= ath10k_offset_tsf,
--- 
-2.43.0
-

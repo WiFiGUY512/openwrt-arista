@@ -1,4 +1,4 @@
-From d66e76e78a9d52315cced6f89babe84fb2c634cf Mon Sep 17 00:00:00 2001
+From d94231b2cc9a8816ff89c652087e631713d44409 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 29 Oct 2026 04:15:00 -0500
 Subject: [PATCH] mac80211: ath11k: stop every vdev before a channel switch
@@ -25,21 +25,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/110-wifi-ath11k-stop-every-vdev-before-starting-them-on-a-new-channel.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index a14061a91a..13afab0f5a 100644
+index 3866d3fb31..8f267ec551 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=20
-+PKG_RELEASE:=21
+-PKG_RELEASE:=27
++PKG_RELEASE:=28
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/110-wifi-ath11k-stop-every-vdev-before-starting-them-on-a-new-channel.patch b/package/kernel/mac80211/patches/ath11k/110-wifi-ath11k-stop-every-vdev-before-starting-them-on-a-new-channel.patch
 new file mode 100644
-index 0000000000..8840ff9677
+index 0000000000..24b04aff40
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/110-wifi-ath11k-stop-every-vdev-before-starting-them-on-a-new-channel.patch
 @@ -0,0 +1,96 @@
@@ -77,7 +77,7 @@ index 0000000000..8840ff9677
 +---
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -7764,6 +7764,7 @@
++@@ -7764,6 +7764,7 @@ ath11k_mac_update_vif_chan(struct ath11k
 + 	int ret;
 + 	int i;
 + 	bool monitor_vif = false;
@@ -85,7 +85,7 @@ index 0000000000..8840ff9677
 + 
 + 	lockdep_assert_held(&ar->conf_mutex);
 + 
-+@@ -7777,6 +7778,33 @@
++@@ -7777,6 +7778,33 @@ ath11k_mac_update_vif_chan(struct ath11k
 + 		spin_unlock_bh(&ar->data_lock);
 + 	}
 + 
@@ -119,7 +119,7 @@ index 0000000000..8840ff9677
 + 	for (i = 0; i < n_vifs; i++) {
 + 		arvif = ath11k_vif_to_arvif(vifs[i].vif);
 + 
-+@@ -7790,7 +7818,18 @@
++@@ -7790,7 +7818,18 @@ ath11k_mac_update_vif_chan(struct ath11k
 + 		 * Firmware expect vdev_restart only if vdev is up.
 + 		 * If vdev is down then it expect vdev_stop->vdev_start.
 + 		 */
@@ -139,6 +139,3 @@ index 0000000000..8840ff9677
 + 			ret = ath11k_mac_vdev_restart(arvif, vifs[i].new_ctx);
 + 			if (ret) {
 + 				ath11k_warn(ab, "failed to restart vdev %d: %d\n",
--- 
-2.43.0
-

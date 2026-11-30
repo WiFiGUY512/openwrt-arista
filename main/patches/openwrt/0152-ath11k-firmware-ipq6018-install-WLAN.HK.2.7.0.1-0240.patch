@@ -1,4 +1,4 @@
-From 2f689f4bf3e09acb0c5eb1b393edd0bf63056ffc Mon Sep 17 00:00:00 2001
+From 9fd98f0374c12a3c5b165118f033d0f5f72ba4be Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 23 Nov 2026 14:26:32 -0600
 Subject: [PATCH] ath11k-firmware: ipq6018: install WLAN.HK.2.7.0.1-02409
@@ -30,7 +30,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/package/firmware/ath11k-firmware/Makefile b/package/firmware/ath11k-firmware/Makefile
-index 32ec67e..8ea0c5b 100644
+index 32ec67eaca..8ea0c5b265 100644
 --- a/package/firmware/ath11k-firmware/Makefile
 +++ b/package/firmware/ath11k-firmware/Makefile
 @@ -11,7 +11,7 @@ PKG_NAME:=ath11k-firmware
@@ -51,6 +51,3 @@ index 32ec67e..8ea0c5b 100644
  		$(1)/lib/firmware/IPQ6018/
  endef
  
--- 
-2.43.0
-

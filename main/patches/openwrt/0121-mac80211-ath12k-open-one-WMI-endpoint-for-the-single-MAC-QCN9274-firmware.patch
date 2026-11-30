@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 0bb082b5c3ab24b5b7e1196c3e75784aeba9661d Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Tue, 10 Nov 2026 21:20:00 -0600
 Subject: [PATCH] mac80211: ath12k: open one WMI endpoint for the single-MAC
@@ -22,21 +22,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath12k/980-wifi-ath12k-open-one-WMI-endpoint-for-the-single-MAC-QCN9274-firmware.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 4902e2e7969..dc7d96a1e27 100644
+index d3343b12cb..b4223ee953 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=40
-+PKG_RELEASE:=41
+-PKG_RELEASE:=46
++PKG_RELEASE:=47
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath12k/980-wifi-ath12k-open-one-WMI-endpoint-for-the-single-MAC-QCN9274-firmware.patch b/package/kernel/mac80211/patches/ath12k/980-wifi-ath12k-open-one-WMI-endpoint-for-the-single-MAC-QCN9274-firmware.patch
 new file mode 100644
-index 00000000000..3b114d58728
+index 0000000000..3b114d5872
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath12k/980-wifi-ath12k-open-one-WMI-endpoint-for-the-single-MAC-QCN9274-firmware.patch
 @@ -0,0 +1,69 @@
@@ -109,6 +109,3 @@ index 00000000000..3b114d58728
 + 		break;
 + 	}
 + 
--- 
-2.43.0
-

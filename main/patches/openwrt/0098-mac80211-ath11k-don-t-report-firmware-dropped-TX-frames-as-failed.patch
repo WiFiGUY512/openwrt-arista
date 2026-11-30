@@ -1,4 +1,4 @@
-From 738b3b84546cc34e0c9044efbccf52257caf6a0f Mon Sep 17 00:00:00 2001
+From c1dbdd2b0029b3c614ddd370e7a3234ad0ebe082 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 6 Nov 2026 00:53:06 -0600
 Subject: [PATCH] mac80211: ath11k: don't report firmware-dropped TX frames as
@@ -22,15 +22,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/124-wifi-ath11k-don-t-report-firmware-dropped-TX-frames-as-failed.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index d457f82e22..0d1cbfdecc 100644
+index 360d2a56c1..4902e2e796 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=32
-+PKG_RELEASE:=33
+-PKG_RELEASE:=39
++PKG_RELEASE:=40
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
@@ -127,6 +127,3 @@ index 0000000000..ee8d5ccb32
 + 	if (unlikely(ath11k_debugfs_is_extd_tx_stats_enabled(ar)) ||
 + 	    ab->hw_params.single_pdev_only) {
 + 		if (ts->flags & HAL_TX_STATUS_FLAGS_FIRST_MSDU) {
--- 
-2.43.0
-

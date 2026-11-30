@@ -1,4 +1,4 @@
-From bf09e10c71ae6364be043e6dbcd9643fb0861b84 Mon Sep 17 00:00:00 2001
+From 918f28c64554f1b1dca7fe77849a557c6a0d5d8b Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 29 Nov 2026 19:20:38 -0600
 Subject: [PATCH] procd, base-files: keep the watchdog armed through a
@@ -49,15 +49,15 @@ index 0e32445743..d8f9e4bb70 100755
  if type 'platform_do_upgrade' >/dev/null 2>/dev/null; then
  	platform_do_upgrade "$IMAGE"
 diff --git a/package/system/procd/Makefile b/package/system/procd/Makefile
-index 1a6754b48a..1e5898ad62 100644
+index 53a2a59d5a..8e38311489 100644
 --- a/package/system/procd/Makefile
 +++ b/package/system/procd/Makefile
 @@ -8,7 +8,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=procd
--PKG_RELEASE:=2
-+PKG_RELEASE:=4
+-PKG_RELEASE:=3
++PKG_RELEASE:=5
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/procd.git
@@ -129,6 +129,3 @@ index 0000000000..892b065c1e
 + 	reboot(RB_AUTOBOOT);
 +-- 
 +2.43.0
--- 
-2.43.0
-

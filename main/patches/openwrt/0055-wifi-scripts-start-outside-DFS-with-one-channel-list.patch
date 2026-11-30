@@ -1,4 +1,4 @@
-From 3abfb0faec36976b631ad15962c328c710a79cc1 Mon Sep 17 00:00:00 2001
+From 29105002463cd12017b95dff356158245b721f65 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 12:30:04 -0500
 Subject: [PATCH] wifi-scripts: start outside DFS with one channel listed per
@@ -23,20 +23,20 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 4 insertions(+), 3 deletions(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index 0ed9070489..681a20cdbb 100644
+index 7a5b70c819..4821c2ff18 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=9
-+PKG_RELEASE:=11
+-PKG_RELEASE:=10
++PKG_RELEASE:=12
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
-index dd5e4d3407..843232ee06 100644
+index 6f108c621c..4571ed008d 100644
 --- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 +++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 @@ -67,7 +67,8 @@ function chanlist_has(list, c) {
@@ -58,6 +58,3 @@ index dd5e4d3407..843232ee06 100644
  			return true;
  
  	return false;
--- 
-2.43.0
-

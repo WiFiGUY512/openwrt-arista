@@ -1,4 +1,4 @@
-From 634254d211c90950efc251943c59276a2e382e86 Mon Sep 17 00:00:00 2001
+From 464c14ba87676b71f5bc1fe30503440e3ee5490b Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 25 Oct 2026 15:00:00 +0000
 Subject: [PATCH] ucode: ubus: reconnect a connection when ubusd drops it
@@ -266,6 +266,3 @@ index 0000000000..15d9575ff6
 + 	free(conn->path);
 + 	blob_buf_free(&conn->buf);
 + 
--- 
-2.43.0
-

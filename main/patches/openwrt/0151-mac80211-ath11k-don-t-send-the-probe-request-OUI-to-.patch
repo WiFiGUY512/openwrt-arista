@@ -1,4 +1,4 @@
-From 361f511a166217ea0795ac796d4f355d915423f2 Mon Sep 17 00:00:00 2001
+From f9b2990396c1897ffe60e9c00758e553bca90ccf Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 23 Nov 2026 10:29:30 -0600
 Subject: [PATCH] mac80211: ath11k: don't send the probe request OUI to IPQ6018
@@ -35,21 +35,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100755 package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index d3343b1..b4223ee 100644
+index fe5741c04b..a29137fb47 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=46
-+PKG_RELEASE:=47
+-PKG_RELEASE:=52
++PKG_RELEASE:=53
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch b/package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch
 new file mode 100755
-index 0000000..8f7a3bb
+index 0000000000..ba5174626c
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/993-wifi-ath11k-don-t-send-the-probe-request-OUI-to-IPQ6018.patch
 @@ -0,0 +1,72 @@
@@ -84,7 +84,7 @@ index 0000000..8f7a3bb
 +---
 +--- a/drivers/net/wireless/ath/ath11k/core.c
 ++++ b/drivers/net/wireless/ath/ath11k/core.c
-+@@ -296,6 +296,7 @@
++@@ -296,6 +296,7 @@ static struct ath11k_hw_params ath11k_hw
 + 		.cfr_support = false,
 + 		.cfr_num_stream_bufs = 0,
 + 		.cfr_stream_buf_size = 0,
@@ -94,7 +94,7 @@ index 0000000..8f7a3bb
 + 		.name = "qca6390 hw2.0",
 +--- a/drivers/net/wireless/ath/ath11k/hw.h
 ++++ b/drivers/net/wireless/ath/ath11k/hw.h
-+@@ -238,6 +238,8 @@
++@@ -238,6 +238,8 @@ struct ath11k_hw_params {
 + 	u32 cfr_stream_buf_size;
 + 	/* chan-info's noise floor is a fixed value, not a measurement */
 + 	bool chan_info_nf_invalid;
@@ -105,7 +105,7 @@ index 0000000..8f7a3bb
 + struct ath11k_hw_ops {
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -6674,7 +6674,8 @@
++@@ -6674,7 +6674,8 @@ static int ath11k_mac_op_start(struct ie
 + 		goto err;
 + 	}
 + 
@@ -115,7 +115,7 @@ index 0000000..8f7a3bb
 + 		ret = ath11k_wmi_scan_prob_req_oui(ar, ar->mac_addr);
 + 		if (ret) {
 + 			ath11k_err(ab, "failed to set prob req oui: %i\n", ret);
-+@@ -10792,7 +10793,8 @@
++@@ -10792,7 +10793,8 @@ static int __ath11k_mac_register(struct
 + 
 + 	ar->hw->wiphy->max_ap_assoc_sta = ar->max_num_stations;
 + 
@@ -125,6 +125,3 @@ index 0000000..8f7a3bb
 + 		ar->hw->wiphy->features |=
 + 			NL80211_FEATURE_SCAN_RANDOM_MAC_ADDR;
 + 	}
--- 
-2.43.0
-

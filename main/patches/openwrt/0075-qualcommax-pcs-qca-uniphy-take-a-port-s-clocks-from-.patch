@@ -1,4 +1,4 @@
-From a74fbd9eb7c5faf3aee52414f67f65a8cd57a9a1 Mon Sep 17 00:00:00 2001
+From 9dc98a13b1a32a16ef3ccb40b3bab26b15459ab5 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 2 Nov 2026 09:57:07 -0600
 Subject: [PATCH] qualcommax: pcs-qca-uniphy: take a port's clocks from its
@@ -81,6 +81,3 @@ index 5615ef68ef..e5220ad7f7 100644
  	switch (interface) {
  	case PHY_INTERFACE_MODE_SGMII:
  	case PHY_INTERFACE_MODE_QSGMII:
--- 
-2.43.0
-

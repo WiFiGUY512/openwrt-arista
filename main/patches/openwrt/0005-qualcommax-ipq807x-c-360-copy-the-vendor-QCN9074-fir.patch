@@ -1,4 +1,4 @@
-From 83eda167b4122c506ccc1ec8d52d503bc5412458 Mon Sep 17 00:00:00 2001
+From 751d995b564d497a17c5b2eeb966fd0b80bd360f Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 16 Oct 2026 11:51:59 -0500
 Subject: [PATCH] qualcommax: ipq807x: c-360: copy the vendor QCN9074 firmware
@@ -28,7 +28,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 target/linux/qualcommax/ipq807x/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
 
 diff --git a/target/linux/qualcommax/image/ipq807x.mk b/target/linux/qualcommax/image/ipq807x.mk
-index 6420a495c0..5dcb72ad21 100644
+index 91d6b4c03a..bdcaccb131 100644
 --- a/target/linux/qualcommax/image/ipq807x.mk
 +++ b/target/linux/qualcommax/image/ipq807x.mk
 @@ -87,8 +87,9 @@ define Device/arista_c-360
@@ -108,6 +108,3 @@ index 0000000000..bd2b17183d
 +	esac
 +	;;
 +esac
--- 
-2.43.0
-

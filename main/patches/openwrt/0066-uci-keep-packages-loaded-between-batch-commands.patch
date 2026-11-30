@@ -1,4 +1,4 @@
-From 8ff75d4d6bfe958b0938bb325ed8bdff1bef915e Mon Sep 17 00:00:00 2001
+From 24093e8d25aff7d468a6e53fe525290cdecca45c Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 04:55:22 -0600
 Subject: [PATCH] uci: keep packages loaded between batch commands
@@ -153,6 +153,3 @@ index 0000000000..2bb6e4293d
 + 	}
 + 	flags &= ~CLI_FLAG_BATCH;
 + 
--- 
-2.43.0
-

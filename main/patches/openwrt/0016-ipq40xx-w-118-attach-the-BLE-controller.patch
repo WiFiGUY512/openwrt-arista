@@ -1,4 +1,4 @@
-From fd3ff41a7870df2d6c0254549ae9fee542d3f7a9 Mon Sep 17 00:00:00 2001
+From 83ffc1a9e739ca744ba436415458fd3451ab3e33 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 19 Oct 2026 14:19:01 -0500
 Subject: [PATCH] ipq40xx: w-118: attach the BLE controller
@@ -47,7 +47,7 @@ index 0000000000..62d4080e48
 +	set bluetooth-uart.main.enabled='1'
 +EOF
 diff --git a/target/linux/ipq40xx/image/generic.mk b/target/linux/ipq40xx/image/generic.mk
-index 7f5231d597..ad072a5402 100644
+index ef0d68ad98..4126df4c70 100644
 --- a/target/linux/ipq40xx/image/generic.mk
 +++ b/target/linux/ipq40xx/image/generic.mk
 @@ -170,7 +170,8 @@ define Device/arista_w-118
@@ -60,6 +60,3 @@ index 7f5231d597..ad072a5402 100644
  endef
  TARGET_DEVICES += arista_w-118
  
--- 
-2.43.0
-

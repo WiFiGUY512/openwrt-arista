@@ -1,4 +1,4 @@
-From a2bdb88209357d01fdf976c6e6db262f7a3e472c Mon Sep 17 00:00:00 2001
+From 38ee8e0be6aae0b100c33e7201fe26ea4ce9f592 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 4 Nov 2026 01:25:00 -0600
 Subject: [PATCH] ath10k-ct: quiet a pdev param the firmware does not have
@@ -92,6 +92,3 @@ index 0000000000..fc0c5c45eb
 + 		ath10k_warn(ar, "failed to enable peer stats info: %d\n", ret);
 + 
 + 	ret = ath10k_wmi_vdev_up(ar, arvif->vdev_id, arvif->aid, arvif->bssid);
--- 
-2.43.0
-

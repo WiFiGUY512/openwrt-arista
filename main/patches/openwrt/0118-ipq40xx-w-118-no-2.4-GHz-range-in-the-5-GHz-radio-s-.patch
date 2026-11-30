@@ -1,8 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a4ca63330b4072c3bbfb39d439d105e1b18f7c2e Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 12 Nov 2026 07:47:47 -0600
-Subject: [PATCH 118/118] ipq40xx: w-118: no 2.4 GHz range in the 5 GHz radio's
- limit
+Subject: [PATCH] ipq40xx: w-118: no 2.4 GHz range in the 5 GHz radio's limit
 
 &wifi1 is the IPQ4019's 5 GHz radio, so the 2.4 GHz range in its
 frequency limit did nothing. Leave it out, as the review of the
@@ -15,7 +14,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 1 insertion(+), 2 deletions(-)
 
 diff --git a/target/linux/ipq40xx/dts/qcom-ipq4019-w-118.dts b/target/linux/ipq40xx/dts/qcom-ipq4019-w-118.dts
-index baa15b66a16..e16cdfbbc19 100644
+index baa15b66a1..e16cdfbbc1 100644
 --- a/target/linux/ipq40xx/dts/qcom-ipq4019-w-118.dts
 +++ b/target/linux/ipq40xx/dts/qcom-ipq4019-w-118.dts
 @@ -425,8 +425,7 @@
@@ -28,6 +27,3 @@ index baa15b66a16..e16cdfbbc19 100644
  	status = "okay";
  };
  
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 55b21d4408a3bbb3a1344779fffcc8f61b960178 Mon Sep 17 00:00:00 2001
+From d721bb37b07bc16d036233f41b474a17d145da18 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 25 Oct 2026 15:00:00 +0000
 Subject: [PATCH] mac80211: ath11k: fix beacon stats with more than one started
@@ -18,29 +18,29 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/kernel/mac80211/Makefile              |  2 +-
- ...tats-with-more-than-one-started-vdev.patch | 75 +++++++++++++++++++
- 2 files changed, 76 insertions(+), 1 deletion(-)
+ ...tats-with-more-than-one-started-vdev.patch | 72 +++++++++++++++++++
+ 2 files changed, 73 insertions(+), 1 deletion(-)
  create mode 100755 package/kernel/mac80211/patches/ath11k/106-wifi-ath11k-fix-beacon-stats-with-more-than-one-started-vdev.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index eb01ab45df..8fbe002df5 100644
+index 053348b279..49064b6d36 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=16
-+PKG_RELEASE:=17
+-PKG_RELEASE:=23
++PKG_RELEASE:=24
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/106-wifi-ath11k-fix-beacon-stats-with-more-than-one-started-vdev.patch b/package/kernel/mac80211/patches/ath11k/106-wifi-ath11k-fix-beacon-stats-with-more-than-one-started-vdev.patch
 new file mode 100755
-index 0000000000..b76462ba1d
+index 0000000000..80099d957d
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/106-wifi-ath11k-fix-beacon-stats-with-more-than-one-started-vdev.patch
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,72 @@
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Subject: [PATCH] wifi: ath11k: fix beacon stats with more than one started vdev
 +
@@ -61,10 +61,9 @@ index 0000000000..b76462ba1d
 +Assisted-by: Claude:claude-opus-5-5
 +Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 +---
-+diff -ru a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
 +--- a/drivers/net/wireless/ath/ath11k/core.h
 ++++ b/drivers/net/wireless/ath/ath11k/core.h
-+@@ -621,7 +621,6 @@
++@@ -616,7 +616,6 @@ struct ath11k_fw_stats {
 + 	struct list_head vdevs;
 + 	struct list_head bcn;
 + 	u32 num_vdev_recvd;
@@ -72,10 +71,9 @@ index 0000000000..b76462ba1d
 + };
 + 
 + struct ath11k_dbg_htt_stats {
-+diff -ru a/drivers/net/wireless/ath/ath11k/debugfs.c b/drivers/net/wireless/ath/ath11k/debugfs.c
 +--- a/drivers/net/wireless/ath/ath11k/debugfs.c
 ++++ b/drivers/net/wireless/ath/ath11k/debugfs.c
-+@@ -97,7 +97,6 @@
++@@ -97,7 +97,6 @@ void ath11k_debugfs_add_dbring_entry(str
 + void ath11k_debugfs_fw_stats_process(struct ath11k *ar, struct ath11k_fw_stats *stats)
 + {
 + 	struct ath11k_base *ab = ar->ab;
@@ -83,7 +81,7 @@ index 0000000000..b76462ba1d
 + 
 + 	/* WMI_REQUEST_PDEV_STAT, WMI_REQUEST_RSSI_PER_CHAIN_STAT and
 + 	 * WMI_REQUEST_VDEV_STAT requests have been already processed.
-+@@ -107,18 +106,13 @@
++@@ -107,18 +106,13 @@ void ath11k_debugfs_fw_stats_process(str
 + 			ath11k_warn(ab, "empty bcn stats");
 + 			return;
 + 		}
@@ -105,10 +103,9 @@ index 0000000000..b76462ba1d
 + 	}
 + }
 + 
-+diff -ru a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -4042,7 +4042,6 @@
++@@ -4042,7 +4042,6 @@ static void ath11k_mac_fw_stats_reset(st
 + 	ath11k_fw_stats_pdevs_free(&ar->fw_stats.pdevs);
 + 	ath11k_fw_stats_vdevs_free(&ar->fw_stats.vdevs);
 + 	ar->fw_stats.num_vdev_recvd = 0;
@@ -116,6 +113,3 @@ index 0000000000..b76462ba1d
 + 	spin_unlock_bh(&ar->data_lock);
 + }
 + 
--- 
-2.43.0
-

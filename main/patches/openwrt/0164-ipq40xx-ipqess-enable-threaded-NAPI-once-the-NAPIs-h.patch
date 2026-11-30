@@ -1,8 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a2fccc2a2a5ad3a85ae57cd8488d39a47a4cf039 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 28 Nov 2026 11:43:30 -0600
-Subject: [PATCH 164/165] ipq40xx: ipqess: enable threaded NAPI once the NAPIs
- have IDs
+Subject: [PATCH] ipq40xx: ipqess: enable threaded NAPI once the NAPIs have IDs
 
 Since Linux 6.13 a NAPI gets its ID in napi_enable(), and a NAPI thread
 is named napi/<dev>-<ID> when it is created. 704 enables threaded NAPI
@@ -34,7 +33,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 18 insertions(+), 8 deletions(-)
 
 diff --git a/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch b/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch
-index 4297635..34f64e1 100644
+index 42976357fa..34f64e1762 100644
 --- a/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch
 +++ b/target/linux/ipq40xx/patches-6.18/704-net-qualcomm-ipqess-enable-threaded-NAPI-by-default.patch
 @@ -9,10 +9,16 @@ default.
@@ -79,6 +78,3 @@ index 4297635..34f64e1 100644
 + 	ipqess_irq_enable(ess);
 + 	phylink_start(ess->phylink);
 + 	netif_tx_start_all_queues(netdev);
--- 
-2.43.0
-

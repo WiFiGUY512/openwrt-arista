@@ -1,4 +1,4 @@
-From e732121b8076b2fed442345550ca47bb2c0f60a1 Mon Sep 17 00:00:00 2001
+From 369387cb149857df18cad35759b513d9a3966832 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 24 Oct 2026 18:00:00 +0000
 Subject: [PATCH] mac80211: ath11k: the survey of the channel in use
@@ -30,21 +30,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/105-wifi-ath11k-report-the-measured-noise-floor-of-the-channel-in-use.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 19e7c577e4..eb01ab45df 100644
+index 89c6e626dd..053348b279 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=15
-+PKG_RELEASE:=16
+-PKG_RELEASE:=22
++PKG_RELEASE:=23
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/104-wifi-ath11k-update-rx_channel-on-a-channel-switch.patch b/package/kernel/mac80211/patches/ath11k/104-wifi-ath11k-update-rx_channel-on-a-channel-switch.patch
 new file mode 100644
-index 0000000000..a44a7cd576
+index 0000000000..8d4e5d8d10
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/104-wifi-ath11k-update-rx_channel-on-a-channel-switch.patch
 @@ -0,0 +1,35 @@
@@ -70,7 +70,7 @@ index 0000000000..a44a7cd576
 +---
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -7781,7 +7781,11 @@
++@@ -7781,7 +7781,11 @@ ath11k_mac_update_vif_chan(struct ath11k
 + 	 * should be available for the channel switch now.
 + 	 */
 + 
@@ -85,7 +85,7 @@ index 0000000000..a44a7cd576
 + 		arvif = ath11k_vif_to_arvif(vifs[i].vif);
 diff --git a/package/kernel/mac80211/patches/ath11k/105-wifi-ath11k-report-the-measured-noise-floor-of-the-channel-in-use.patch b/package/kernel/mac80211/patches/ath11k/105-wifi-ath11k-report-the-measured-noise-floor-of-the-channel-in-use.patch
 new file mode 100644
-index 0000000000..5edad56bad
+index 0000000000..430779bd8c
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/105-wifi-ath11k-report-the-measured-noise-floor-of-the-channel-in-use.patch
 @@ -0,0 +1,85 @@
@@ -115,7 +115,7 @@ index 0000000000..5edad56bad
 +---
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -9340,6 +9340,46 @@
++@@ -9323,6 +9323,46 @@ ath11k_mac_update_bss_chan_survey(struct
 + 		ath11k_warn(ar->ab, "bss channel survey timed out\n");
 + }
 + 
@@ -162,7 +162,7 @@ index 0000000000..5edad56bad
 + static int ath11k_mac_op_get_survey(struct ieee80211_hw *hw, int idx,
 + 				    struct survey_info *survey)
 + {
-+@@ -9383,8 +9423,10 @@
++@@ -9366,8 +9406,10 @@ static int ath11k_mac_op_get_survey(stru
 + 
 + 	survey->channel = &sband->channels[idx];
 + 
@@ -174,6 +174,3 @@ index 0000000000..5edad56bad
 + 
 + exit:
 + 	mutex_unlock(&ar->conf_mutex);
--- 
-2.43.0
-

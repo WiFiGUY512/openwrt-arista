@@ -1,4 +1,4 @@
-From 61d0b852dd5230982fc8a2c36a2a562b5cc1f186 Mon Sep 17 00:00:00 2001
+From f7e688c6d728363bdb060a46aec51916e3245cb2 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:32:15 -0500
 Subject: [PATCH] wifi-scripts: keep RADIUS MAC authentication with a deny
@@ -27,20 +27,20 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 15 insertions(+), 7 deletions(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index 4a6aa2ff13..0ed9070489 100644
+index 0ed9070489..7a5b70c819 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=8
-+PKG_RELEASE:=9
+-PKG_RELEASE:=9
++PKG_RELEASE:=10
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc
-index c1f4cd38f5..c82c1e3044 100644
+index 31d5a50fbb..7c04750ed4 100644
 --- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc
 +++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc
 @@ -344,11 +344,6 @@ function iface_auth_type(config, band, eht) {
@@ -91,6 +91,3 @@ index c1f4cd38f5..c82c1e3044 100644
  		break;
  
  	default:
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From c4de0ced2541a6a854a29a1b878ab05bd398834f Mon Sep 17 00:00:00 2001
+From 76b646ac894df5acbeb44de38a328d81b75aeb66 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 4 Nov 2026 01:20:00 -0600
 Subject: [PATCH] ipq40xx: w-118: keep 5 GHz off channel 144
@@ -33,6 +33,3 @@ index a05eb0fd3e..baa15b66a1 100644
  	status = "okay";
  };
  
--- 
-2.43.0
-

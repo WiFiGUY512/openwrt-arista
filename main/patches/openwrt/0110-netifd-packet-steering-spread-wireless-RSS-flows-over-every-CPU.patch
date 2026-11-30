@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 0a6cf49f581178d7057c230001cea1061d4306df Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 9 Nov 2026 16:00:00 -0600
 Subject: [PATCH] netifd: packet steering: spread wireless RSS flows over every
@@ -39,9 +39,10 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  .../files/etc/hotplug.d/net/20-packet-steering  | 17 +++++++++++++++++
  .../usr/libexec/network/packet-steering.uc      |  7 +++++++
  3 files changed, 25 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering
 
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
-index 42b6812ab59e34b6ccbe6e38640ec52ebf8afe24..40c1ffafce447d678fc3ff4aad509ee397364a28 100644
+index 42b6812ab5..40c1ffafce 100644
 --- a/package/network/config/netifd/Makefile
 +++ b/package/network/config/netifd/Makefile
 @@ -1,7 +1,7 @@
@@ -55,7 +56,7 @@ index 42b6812ab59e34b6ccbe6e38640ec52ebf8afe24..40c1ffafce447d678fc3ff4aad509ee3
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
 diff --git a/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering b/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering
 new file mode 100644
-index 0000000000000000000000000000000000000000..32f391381be2c7ce13aaccc817ff9faa34a40965
+index 0000000000..32f391381b
 --- /dev/null
 +++ b/package/network/config/netifd/files/etc/hotplug.d/net/20-packet-steering
 @@ -0,0 +1,17 @@
@@ -77,7 +78,7 @@ index 0000000000000000000000000000000000000000..32f391381be2c7ce13aaccc817ff9faa
 +	/etc/init.d/packet_steering reload
 +) &
 diff --git a/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc b/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
-index 853845ecaa2b793e38f956bb71366544bf948e14..32d9d3d24c0731fea42fc209f84e062850f800c7 100755
+index 853845ecaa..32d9d3d24c 100755
 --- a/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
 +++ b/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
 @@ -357,6 +357,13 @@ function assign_dev_cpu(dev) {
@@ -94,6 +95,3 @@ index 853845ecaa2b793e38f956bb71366544bf948e14..32d9d3d24c0731fea42fc209f84e0628
  		else if (!hw_spread)
  			cpu = get_next_cpu(rx_weight, dev.napi_cpu);
  		for (let netdev in dev.netdev)
--- 
-2.43.0
-

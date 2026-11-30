@@ -1,4 +1,4 @@
-From e587d857258101b99c7447ef59b7041b2c0d8f0c Mon Sep 17 00:00:00 2001
+From 8f118645a2e5d4439fc5421c74c5bc45a7241a30 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 02:11:38 -0600
 Subject: [PATCH] wifi-scripts: keep a radio up when the binary of its process
@@ -27,15 +27,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 28 insertions(+), 2 deletions(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index 681a20cdbb..4821c2ff18 100644
+index 4821c2ff18..f41a4f2d5b 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=11
-+PKG_RELEASE:=12
+-PKG_RELEASE:=12
++PKG_RELEASE:=13
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
@@ -97,6 +97,3 @@ index b54afeee78..2d45935298 100644
  	push(wdev.procs, data);
  
  	if (!wdev.proc_timer)
--- 
-2.43.0
-

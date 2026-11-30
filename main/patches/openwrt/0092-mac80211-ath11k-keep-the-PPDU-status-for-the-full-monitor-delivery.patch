@@ -1,4 +1,4 @@
-From d2bd01d3486e942b17fe0cb257c186f8aef4c2b8 Mon Sep 17 00:00:00 2001
+From 2b36c7825a8fe091e1b7bcebba1125d3127d1ea0 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 12:53:53 -0600
 Subject: [PATCH] mac80211: ath11k: keep the PPDU status for the full monitor
@@ -19,29 +19,29 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/kernel/mac80211/Makefile              |  2 +-
- ...status-for-the-full-monitor-delivery.patch | 63 +++++++++++++++++++
- 2 files changed, 64 insertions(+), 1 deletion(-)
+ ...status-for-the-full-monitor-delivery.patch | 61 +++++++++++++++++++
+ 2 files changed, 62 insertions(+), 1 deletion(-)
  create mode 100644 package/kernel/mac80211/patches/ath11k/123-wifi-ath11k-keep-the-PPDU-status-for-the-full-monitor-delivery.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 59d532cff8..f15deb20d7 100644
+index 63da0da4c1..2e8a406f3e 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=30
-+PKG_RELEASE:=31
+-PKG_RELEASE:=37
++PKG_RELEASE:=38
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/123-wifi-ath11k-keep-the-PPDU-status-for-the-full-monitor-delivery.patch b/package/kernel/mac80211/patches/ath11k/123-wifi-ath11k-keep-the-PPDU-status-for-the-full-monitor-delivery.patch
 new file mode 100644
-index 0000000000..59418fbb6f
+index 0000000000..55664c2fab
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/123-wifi-ath11k-keep-the-PPDU-status-for-the-full-monitor-delivery.patch
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,61 @@
 +From d95493af83ac2f4b11fd45c9c18f7540145b52f4 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Date: Thu, 5 Nov 2026 12:51:44 -0600
@@ -81,11 +81,9 @@ index 0000000000..59418fbb6f
 + drivers/net/wireless/ath/ath11k/dp_rx.c | 6 ++++--
 + 1 file changed, 4 insertions(+), 2 deletions(-)
 +
-+diff --git a/drivers/net/wireless/ath/ath11k/dp_rx.c b/drivers/net/wireless/ath/ath11k/dp_rx.c
-+index 6d95f7b343a55..8bee3bfe33dfe 100644
 +--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-+@@ -5290,6 +5290,10 @@ int ath11k_dp_rx_process_mon_status(struct ath11k_base *ab, int mac_id,
++@@ -5354,6 +5354,10 @@ int ath11k_dp_rx_process_mon_status(stru
 + 		if (log_type != ATH11K_PKTLOG_TYPE_INVALID)
 + 			trace_ath11k_htt_rxdesc(ar, skb->data, log_type, rx_buf_sz);
 + 
@@ -96,7 +94,7 @@ index 0000000000..59418fbb6f
 + 		memset(ppdu_info, 0, sizeof(*ppdu_info));
 + 		ppdu_info->peer_id = HAL_INVALID_PEERID;
 + 		hal_status = ath11k_hal_rx_parse_mon_status(ab, ppdu_info, skb);
-+@@ -5334,8 +5338,6 @@ int ath11k_dp_rx_process_mon_status(struct ath11k_base *ab, int mac_id,
++@@ -5398,8 +5402,6 @@ next_skb:
 + 		rcu_read_unlock();
 + 
 + 		dev_kfree_skb_any(skb);
@@ -105,6 +103,3 @@ index 0000000000..59418fbb6f
 + 	}
 + exit:
 + 	return num_buffs_reaped;
--- 
-2.43.0
-

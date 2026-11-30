@@ -1,4 +1,4 @@
-From 6e396f2698fcfa31b377c05020cfa78ef0e61134 Mon Sep 17 00:00:00 2001
+From d0fb1066239613515ce24b1edff82ab747712cfd Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 13:24:35 -0600
 Subject: [PATCH] base-files: leave the service cgroup before stopping it
@@ -61,6 +61,3 @@ index abf72ea337..1a4a9fea6b 100755
  		procd_kill "$(basename ${basescript:-$initscript})" "$1"
  		if eval "type service_stopped" 2>/dev/null >/dev/null; then
  			service_stopped
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From c1973d1214907dc47ecf7df48acd735065c9d0fd Mon Sep 17 00:00:00 2001
+From 0e29c0dd636b9d277a81ecaff61c7995dc857eb3 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 09:45:16 -0600
 Subject: [PATCH] ipq806x: c-130: Qualcomm's firmware for the scan card
@@ -31,7 +31,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
-index bc8194a..b5ebe79 100644
+index 0154265b1f..4b3d962ed6 100644
 --- a/target/linux/ipq806x/image/generic.mk
 +++ b/target/linux/ipq806x/image/generic.mk
 @@ -356,7 +356,7 @@ define Device/mojo_c-130
@@ -43,6 +43,3 @@ index bc8194a..b5ebe79 100644
  		kmod-regulator-userspace-consumer
  	SOC := qcom-ipq8068
  	BLOCKSIZE := 128k
--- 
-2.43.0
-

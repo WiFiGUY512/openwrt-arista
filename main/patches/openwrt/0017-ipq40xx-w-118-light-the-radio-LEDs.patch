@@ -1,4 +1,4 @@
-From bd9515b8b7a0d3a026001906adc1b3c52fa14273 Mon Sep 17 00:00:00 2001
+From 3e85347c19d6393a9675d8f2950c15b5108ccebd Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 19 Oct 2026 14:19:01 -0500
 Subject: [PATCH] ipq40xx: w-118: light the radio LEDs
@@ -53,6 +53,3 @@ index 0000000000..7f968d5f63
 +esac
 +
 +echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
--- 
-2.43.0
-

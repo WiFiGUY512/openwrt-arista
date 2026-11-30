@@ -1,4 +1,4 @@
-From be5476ff2da13fb12c98af4c3c5f2e2ccc6a22e9 Mon Sep 17 00:00:00 2001
+From ebc1120dd10aae11f8071828aca565acd7b77c98 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 03:08:46 -0600
 Subject: [PATCH] mac80211: ath11k: report a station's TX retries
@@ -21,21 +21,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100755 package/kernel/mac80211/patches/ath11k/117-wifi-ath11k-report-a-station-s-TX-retries.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 65ed559be6..ba14dee5d2 100644
+index d457f82e22..0d1cbfdecc 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=25
-+PKG_RELEASE:=26
+-PKG_RELEASE:=32
++PKG_RELEASE:=33
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/117-wifi-ath11k-report-a-station-s-TX-retries.patch b/package/kernel/mac80211/patches/ath11k/117-wifi-ath11k-report-a-station-s-TX-retries.patch
 new file mode 100755
-index 0000000000..056bfb079d
+index 0000000000..71f0d29469
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/117-wifi-ath11k-report-a-station-s-TX-retries.patch
 @@ -0,0 +1,53 @@
@@ -61,7 +61,7 @@ index 0000000000..056bfb079d
 +---
 +--- a/drivers/net/wireless/ath/ath11k/core.h
 ++++ b/drivers/net/wireless/ath/ath11k/core.h
-+@@ -561,6 +561,7 @@
++@@ -556,6 +556,7 @@ struct ath11k_sta {
 + 	struct rate_info last_txrate;
 + 	u64 rx_duration;
 + 	u64 tx_duration;
@@ -71,7 +71,7 @@ index 0000000000..056bfb079d
 + 	s8 rssi_beacon;
 +--- a/drivers/net/wireless/ath/ath11k/dp_tx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
-+@@ -637,6 +637,8 @@
++@@ -637,6 +637,8 @@ static void ath11k_dp_tx_complete_msdu(s
 + 		return;
 + 	}
 + 	arsta = ath11k_sta_to_arsta(peer->sta);
@@ -82,7 +82,7 @@ index 0000000000..056bfb079d
 + 	status.info = info;
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -9553,6 +9553,9 @@
++@@ -9554,6 +9554,9 @@ static void ath11k_mac_op_sta_statistics
 + 	sinfo->tx_duration = arsta->tx_duration;
 + 	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_DURATION);
 + 
@@ -92,6 +92,3 @@ index 0000000000..056bfb079d
 + 	if (arsta->txrate.legacy || arsta->txrate.nss) {
 + 		if (arsta->txrate.legacy) {
 + 			sinfo->txrate.legacy = arsta->txrate.legacy;
--- 
-2.43.0
-

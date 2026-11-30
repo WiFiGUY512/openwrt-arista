@@ -1,4 +1,4 @@
-From 5c9a84d5c324b6863f7a6b88bfc059fd1f016ead Mon Sep 17 00:00:00 2001
+From fba586c83956a0a249ab10261685bd62820d464a Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 10:38:06 -0500
 Subject: [PATCH] ucode: decode the new timestamp messages on 32-bit
@@ -148,6 +148,3 @@ index 0000000000..8636554a7f
 + 	{ SOL_SOCKET, SCM_CREDENTIALS, &st_ucred },
 +-- 
 +2.43.0
--- 
-2.43.0
-

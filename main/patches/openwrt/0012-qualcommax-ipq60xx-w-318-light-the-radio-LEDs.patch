@@ -1,4 +1,4 @@
-From d2f5f9ced46ed6ff58dd22196c5000c6cd63b58a Mon Sep 17 00:00:00 2001
+From 212a1984f0bc74b759bd3c8940f4fa1f5e47c4c4 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 18 Oct 2026 08:54:37 -0500
 Subject: [PATCH] qualcommax: ipq60xx: w-318: light the radio LEDs
@@ -55,6 +55,3 @@ index 0000000000..34a439ba2f
 +esac
 +
 +echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
--- 
-2.43.0
-

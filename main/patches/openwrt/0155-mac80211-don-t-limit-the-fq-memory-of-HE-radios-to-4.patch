@@ -1,8 +1,7 @@
-From eca1c4c2d9a5fd5349ef680b403045cc874c773e Mon Sep 17 00:00:00 2001
+From 109be60b681049a58b0a306446b1af936e88e770 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 23 Nov 2026 13:30:14 -0600
-Subject: [PATCH 155/156] mac80211: don't limit the fq memory of HE radios to 4
- MB
+Subject: [PATCH] mac80211: don't limit the fq memory of HE radios to 4 MB
 
 B187. mac80211 gives a wiphy without VHT a 4 MB fq memory limit, and a
 6 GHz only or 2.4 GHz only HE radio has no VHT. Once the driver leaves
@@ -16,26 +15,26 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  package/kernel/mac80211/Makefile              |  2 +-
  ...t-the-fq-memory-of-HE-radios-to-4-MB.patch | 66 +++++++++++++++++++
  2 files changed, 67 insertions(+), 1 deletion(-)
- create mode 100755 package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
+ create mode 100755 package/kernel/mac80211/patches/subsys/515-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index f2cdd96..73958be 100644
+index e70c450204..3270a72e2c 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=49
-+PKG_RELEASE:=50
+-PKG_RELEASE:=55
++PKG_RELEASE:=56
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
-diff --git a/package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch b/package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
+diff --git a/package/kernel/mac80211/patches/subsys/515-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch b/package/kernel/mac80211/patches/subsys/515-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
 new file mode 100755
-index 0000000..50948d8
+index 0000000000..bebd962a73
 --- /dev/null
-+++ b/package/kernel/mac80211/patches/subsys/492-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
++++ b/package/kernel/mac80211/patches/subsys/515-wifi-mac80211-don-t-limit-the-fq-memory-of-HE-radios-to-4-MB.patch
 @@ -0,0 +1,66 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
@@ -66,7 +65,7 @@ index 0000000..50948d8
 +---
 +--- a/net/mac80211/tx.c
 ++++ b/net/mac80211/tx.c
-+@@ -1718,6 +1718,7 @@
++@@ -1718,6 +1718,7 @@ int ieee80211_txq_setup_flows(struct iee
 + 	int ret;
 + 	int i;
 + 	bool supp_vht = false;
@@ -74,7 +73,7 @@ index 0000000..50948d8
 + 	enum nl80211_band band;
 + 
 + 	ret = fq_init(fq, 4096);
-+@@ -1725,10 +1726,12 @@
++@@ -1725,10 +1726,12 @@ int ieee80211_txq_setup_flows(struct iee
 + 		return ret;
 + 
 + 	/*
@@ -89,7 +88,7 @@ index 0000000..50948d8
 + 		struct ieee80211_supported_band *sband;
 + 
 + 		sband = local->hw.wiphy->bands[band];
-+@@ -1736,9 +1739,12 @@
++@@ -1736,9 +1739,12 @@ int ieee80211_txq_setup_flows(struct iee
 + 			continue;
 + 
 + 		supp_vht = supp_vht || sband->vht_cap.vht_supported;
@@ -103,6 +102,3 @@ index 0000000..50948d8
 + 		fq->memory_limit = 4 << 20; /* 4 Mbytes */
 + 
 + 	codel_params_init(&local->cparams);
--- 
-2.43.0
-

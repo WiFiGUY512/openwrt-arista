@@ -1,4 +1,4 @@
-From 4d8dc61995e34da59ee806c4862558da28b2329b Mon Sep 17 00:00:00 2001
+From 6aae8d6c585ccb13a2908178bd2e74cd5fe2527a Mon Sep 17 00:00:00 2001
 From: Tomasz Maciej Nowak <tmn505@gmail.com>
 Date: Tue, 2 Sep 2025 22:00:54 +0200
 Subject: [PATCH] ipq806x: add Mojo/Arista C-130
@@ -43,7 +43,7 @@ Signed-off-by: Tomasz Maciej Nowak <tmn505@gmail.com>
  create mode 100644 target/linux/ipq806x/dts/qcom-ipq8068-c-130.dts
 
 diff --git a/package/boot/uboot-tools/uboot-envtools/files/ipq806x b/package/boot/uboot-tools/uboot-envtools/files/ipq806x
-index a018d0d7e502d1..69cdbd0b206bdd 100644
+index a018d0d7e5..69cdbd0b20 100644
 --- a/package/boot/uboot-tools/uboot-envtools/files/ipq806x
 +++ b/package/boot/uboot-tools/uboot-envtools/files/ipq806x
 @@ -52,6 +52,9 @@ linksys,ea7500-v1|\
@@ -57,10 +57,10 @@ index a018d0d7e502d1..69cdbd0b206bdd 100644
  	ubootenv_add_uci_config "/dev/mtd2" "0x0" "0x040000" "0x20000"
  	;;
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
-index 8139d49c9656fd..69eb9daf81774c 100644
+index a2f01e2282..7a9aa67b1b 100644
 --- a/package/firmware/ipq-wifi/Makefile
 +++ b/package/firmware/ipq-wifi/Makefile
-@@ -70,6 +70,7 @@ ALLWIFIBOARDS:= \
+@@ -84,6 +84,7 @@ ALLWIFIBOARDS:= \
  	meraki_mr30h \
  	meraki_underdog \
  	meraki_z3 \
@@ -68,7 +68,7 @@ index 8139d49c9656fd..69eb9daf81774c 100644
  	netgear_lbr20 \
  	netgear_rax120v2 \
  	netgear_rbk20 \
-@@ -269,6 +270,7 @@ $(eval $(call generate-ipq-wifi-package,linksys_whw03,Linksys WHW03))
+@@ -312,6 +313,7 @@ $(eval $(call generate-ipq-wifi-package,liteon_wpx8324,Lite-On WPX8324))
  $(eval $(call generate-ipq-wifi-package,meraki_mr30h,Meraki MR30H))
  $(eval $(call generate-ipq-wifi-package,meraki_underdog,Meraki underdog))
  $(eval $(call generate-ipq-wifi-package,meraki_z3,Meraki Z3))
@@ -150,7 +150,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/target/linux/ipq806x/base-files/etc/board.d/02_network b/target/linux/ipq806x/base-files/etc/board.d/02_network
-index e03417288633ff..a6d18b5b829b33 100644
+index 52dab8cef0..2c6a0846c9 100644
 --- a/target/linux/ipq806x/base-files/etc/board.d/02_network
 +++ b/target/linux/ipq806x/base-files/etc/board.d/02_network
 @@ -16,7 +16,8 @@ ipq806x_setup_interfaces()
@@ -164,7 +164,7 @@ index e03417288633ff..a6d18b5b829b33 100644
  		;;
  	askey,rt4230w-rev6|\
 diff --git a/target/linux/ipq806x/base-files/lib/upgrade/platform.sh b/target/linux/ipq806x/base-files/lib/upgrade/platform.sh
-index e980598a387928..9cc47184b28c8d 100644
+index e980598a38..9cc47184b2 100644
 --- a/target/linux/ipq806x/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/ipq806x/base-files/lib/upgrade/platform.sh
 @@ -15,6 +15,7 @@ platform_do_upgrade() {
@@ -177,7 +177,7 @@ index e980598a387928..9cc47184b28c8d 100644
  	netgear,r7500v2|\
 diff --git a/target/linux/ipq806x/dts/qcom-ipq8068-c-130.dts b/target/linux/ipq806x/dts/qcom-ipq8068-c-130.dts
 new file mode 100644
-index 00000000000000..a63e2c21322276
+index 0000000000..a63e2c2132
 --- /dev/null
 +++ b/target/linux/ipq806x/dts/qcom-ipq8068-c-130.dts
 @@ -0,0 +1,313 @@
@@ -495,7 +495,7 @@ index 00000000000000..a63e2c21322276
 +	status = "okay";
 +};
 diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
-index 17a4078c5bbd68..ae4fe2556a6a7a 100644
+index 103acb89cc..483c2cfb3f 100644
 --- a/target/linux/ipq806x/image/generic.mk
 +++ b/target/linux/ipq806x/image/generic.mk
 @@ -347,6 +347,24 @@ define Device/meraki_mr52

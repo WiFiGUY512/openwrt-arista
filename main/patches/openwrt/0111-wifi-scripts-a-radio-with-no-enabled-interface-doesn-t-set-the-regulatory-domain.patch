@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 7b6020f9f50445ae3fd05d209e26f8214337b8d2 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 11 Nov 2026 16:03:51 -0600
 Subject: [PATCH] wifi-scripts: a radio with no enabled interface doesn't set
@@ -27,20 +27,20 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  3 files changed, 14 insertions(+), 10 deletions(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index f41a4f2d5bf..e6ff2048259 100644
+index e6ff204825..c844bd35cf 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=13
-+PKG_RELEASE:=14
+-PKG_RELEASE:=14
++PKG_RELEASE:=15
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh b/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
-index c100ec1fa0a..164b3635c69 100755
+index 3adaad77eb..281e5ea9a4 100755
 --- a/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
 +++ b/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
 @@ -64,18 +64,20 @@ function get_channel_frequency(band, channel) {
@@ -80,7 +80,7 @@ index c100ec1fa0a..164b3635c69 100755
  	let supplicant_mesh;
  	let has_ap = false;
 diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
-index 843232ee063..e4f3acef7cc 100644
+index 4571ed008d..af368220c3 100644
 --- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 +++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 @@ -103,8 +103,10 @@ function device_log_append(config) {
@@ -96,6 +96,3 @@ index 843232ee063..e4f3acef7cc 100644
  			continue;
  		config.country_code = radio.config.country;
  	}
--- 
-2.43.0
-

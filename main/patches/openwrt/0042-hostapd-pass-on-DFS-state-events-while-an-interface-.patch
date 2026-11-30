@@ -1,4 +1,4 @@
-From 4f0f5327dd8d54052699797bf3ccc3e5f64c1753 Mon Sep 17 00:00:00 2001
+From 5bc2e554dcac9ec8ba03e090bff9aa48948e86bb Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 30 Oct 2026 21:52:57 -0500
 Subject: [PATCH] hostapd: pass on DFS state events while an interface restarts
@@ -22,16 +22,16 @@ interface's range. To be sent upstream to the hostap list.
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
- ...rop-DFS-state-events-for-a-BSS-witho.patch | 69 +++++++++++++++++++
- 1 file changed, 69 insertions(+)
+ ...rop-DFS-state-events-for-a-BSS-witho.patch | 64 +++++++++++++++++++
+ 1 file changed, 64 insertions(+)
  create mode 100644 package/network/services/hostapd/patches/074-nl80211-do-not-drop-DFS-state-events-for-a-BSS-witho.patch
 
 diff --git a/package/network/services/hostapd/patches/074-nl80211-do-not-drop-DFS-state-events-for-a-BSS-witho.patch b/package/network/services/hostapd/patches/074-nl80211-do-not-drop-DFS-state-events-for-a-BSS-witho.patch
 new file mode 100644
-index 0000000000..185a8c0c7f
+index 0000000000..374353fa00
 --- /dev/null
 +++ b/package/network/services/hostapd/patches/074-nl80211-do-not-drop-DFS-state-events-for-a-BSS-witho.patch
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,64 @@
 +From c23835e9955082f5d8102575061534394aa8ec59 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Date: Fri, 30 Oct 2026 21:51:52 -0500
@@ -72,11 +72,9 @@ index 0000000000..185a8c0c7f
 + src/drivers/driver_nl80211_event.c | 15 +++++++++++++++
 + 1 file changed, 15 insertions(+)
 +
-+diff --git a/src/drivers/driver_nl80211_event.c b/src/drivers/driver_nl80211_event.c
-+index 005a3d2..de0ccb2 100644
 +--- a/src/drivers/driver_nl80211_event.c
 ++++ b/src/drivers/driver_nl80211_event.c
-+@@ -2868,6 +2868,21 @@ static void nl80211_radar_event(struct i802_bss *bss, struct nlattr **tb)
++@@ -2853,6 +2853,21 @@ static void nl80211_radar_event(struct i
 + 	if (hit)
 + 		return;
 + 
@@ -98,9 +96,3 @@ index 0000000000..185a8c0c7f
 + 	wpa_printf(MSG_DEBUG, "nl80211: DFS event on unknown freq on %s",
 + 		   bss->ifname);
 + }
-+-- 
-+2.43.0
-+
--- 
-2.43.0
-

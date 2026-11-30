@@ -1,4 +1,4 @@
-From 9343776330e0c81e7e5716d3625a04923b01a0a1 Mon Sep 17 00:00:00 2001
+From cf5d77d0c4b048388ac197feefa249ba41f19a92 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 02:49:28 -0600
 Subject: [PATCH] ipq806x: c-130: Qualcomm's firmware for the QCA9994s, 512
@@ -34,7 +34,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
-index 3858caf..bc8194a 100644
+index 483c2cfb3f..0154265b1f 100644
 --- a/target/linux/ipq806x/image/generic.mk
 +++ b/target/linux/ipq806x/image/generic.mk
 @@ -356,7 +356,7 @@ define Device/mojo_c-130
@@ -46,6 +46,3 @@ index 3858caf..bc8194a 100644
  		kmod-regulator-userspace-consumer
  	SOC := qcom-ipq8068
  	BLOCKSIZE := 128k
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From fc4b0c742778ab2ca7d79f12100b4fb13c59a2c6 Mon Sep 17 00:00:00 2001
+From 8abe052ee71985c4aff39682b532c2d55e2960a2 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 23 Nov 2026 00:04:18 -0600
 Subject: [PATCH] mac80211: ath11k: set the group keys again after a channel
@@ -35,21 +35,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/992-wifi-ath11k-set-the-group-keys-again-after-a-channel-switch.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index f3a5dc04e4..d3343b12cb 100644
+index 27f0506056..fe5741c04b 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=45
-+PKG_RELEASE:=46
+-PKG_RELEASE:=51
++PKG_RELEASE:=52
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/992-wifi-ath11k-set-the-group-keys-again-after-a-channel-switch.patch b/package/kernel/mac80211/patches/ath11k/992-wifi-ath11k-set-the-group-keys-again-after-a-channel-switch.patch
 new file mode 100644
-index 0000000000..25be540827
+index 0000000000..8b387e5070
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/992-wifi-ath11k-set-the-group-keys-again-after-a-channel-switch.patch
 @@ -0,0 +1,64 @@
@@ -94,7 +94,7 @@ index 0000000000..25be540827
 +---
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -7956,6 +7956,22 @@
++@@ -7956,6 +7956,22 @@ ath11k_mac_update_vif_chan(struct ath11k
 + 				    arvif->vdev_id, ret);
 + 			continue;
 + 		}
@@ -117,6 +117,3 @@ index 0000000000..25be540827
 + 	}
 + 
 + 	/* Restart the internal monitor vdev on new channel */
--- 
-2.43.0
-

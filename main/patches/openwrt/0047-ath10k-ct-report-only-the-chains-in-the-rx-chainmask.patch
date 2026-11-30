@@ -1,4 +1,4 @@
-From a7c29ffa45dff258d941ce3b10088249c4b59aed Mon Sep 17 00:00:00 2001
+From 886779d5e21e9480362535be819f5506c85c2a10 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:02:32 -0500
 Subject: [PATCH] ath10k-ct: report only the chains in the rx chainmask
@@ -117,6 +117,3 @@ index 0000000000..b9641f336c
 + 		rssi = __le32_to_cpu(arg.rssi[i]);
 + 		ath10k_dbg(ar, ATH10K_DBG_MGMT, "mgmt rssi[%d]:%d\n", i, arg.rssi[i]);
 +
--- 
-2.43.0
-

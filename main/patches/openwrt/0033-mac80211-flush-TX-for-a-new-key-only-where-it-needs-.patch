@@ -1,4 +1,4 @@
-From 1d4ec52a91a8a4476a9b4b7711bdd8e696f0e0cd Mon Sep 17 00:00:00 2001
+From a38b4276ad04b0f1ae1ce414cfaf468b582c1b7e Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 28 Oct 2026 10:00:00 -0500
 Subject: [PATCH] mac80211: flush TX for a new key only where it needs tailroom
@@ -26,21 +26,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/subsys/423-wifi-mac80211-flush-TX-for-a-new-key-only-where-it-needs-tailroom.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 8fbe002df5..27d1dd7d26 100644
+index 49064b6d36..65ed559be6 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=17
-+PKG_RELEASE:=18
+-PKG_RELEASE:=24
++PKG_RELEASE:=25
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/subsys/423-wifi-mac80211-flush-TX-for-a-new-key-only-where-it-needs-tailroom.patch b/package/kernel/mac80211/patches/subsys/423-wifi-mac80211-flush-TX-for-a-new-key-only-where-it-needs-tailroom.patch
 new file mode 100644
-index 0000000000..5b4e5a3b18
+index 0000000000..4b419e824c
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/subsys/423-wifi-mac80211-flush-TX-for-a-new-key-only-where-it-needs-tailroom.patch
 @@ -0,0 +1,169 @@
@@ -74,7 +74,7 @@ index 0000000000..5b4e5a3b18
 +---
 +--- a/net/mac80211/key.c
 ++++ b/net/mac80211/key.c
-+@@ -72,6 +72,20 @@
++@@ -72,6 +72,20 @@ update_vlan_tailroom_need_count(struct i
 + 	rcu_read_unlock();
 + }
 + 
@@ -95,7 +95,7 @@ index 0000000000..5b4e5a3b18
 + static void increment_tailroom_need_count(struct ieee80211_sub_if_data *sdata)
 + {
 + 	/*
-+@@ -93,11 +107,7 @@
++@@ -93,11 +107,7 @@ static void increment_tailroom_need_coun
 + 	 * http://mid.gmane.org/1308590980.4322.19.camel@jlt3.sipsolutions.net
 + 	 */
 + 
@@ -108,7 +108,7 @@ index 0000000000..5b4e5a3b18
 + 		/*
 + 		 * Flush all XMIT packets currently using HW encryption or no
 + 		 * encryption at all if the count transition is from 0 -> 1.
-+@@ -442,7 +452,8 @@
++@@ -442,7 +452,8 @@ static int ieee80211_key_replace(struct
 + 				 struct sta_info *sta,
 + 				 bool pairwise,
 + 				 struct ieee80211_key *old,
@@ -118,7 +118,7 @@ index 0000000000..5b4e5a3b18
 + {
 + 	struct link_sta_info *link_sta = sta ? &sta->deflink : NULL;
 + 	int link_id;
-+@@ -521,6 +532,15 @@
++@@ -521,6 +532,15 @@ static int ieee80211_key_replace(struct
 + 						 IEEE80211_KEY_FLAG_RESERVE_TAILROOM)))
 + 				decrease_tailroom_need_count(sdata, 1);
 + 		}
@@ -134,7 +134,7 @@ index 0000000000..5b4e5a3b18
 + 	}
 + 
 + 	if (ret)
-+@@ -858,6 +878,7 @@
++@@ -858,6 +878,7 @@ int ieee80211_key_link(struct ieee80211_
 + 	 * can cause warnings to appear.
 + 	 */
 + 	bool delay_tailroom = sdata->vif.type == NL80211_IFTYPE_STATION;
@@ -142,7 +142,7 @@ index 0000000000..5b4e5a3b18
 + 	int ret;
 + 
 + 	lockdep_assert_wiphy(sdata->local->hw.wiphy);
-+@@ -938,9 +959,23 @@
++@@ -938,9 +959,23 @@ int ieee80211_key_link(struct ieee80211_
 + 	if (sta && sta->sta.spp_amsdu)
 + 		key->conf.flags |= IEEE80211_KEY_FLAG_SPP_AMSDU;
 + 
@@ -168,7 +168,7 @@ index 0000000000..5b4e5a3b18
 + 
 + 	if (!ret) {
 + 		ieee80211_debugfs_key_add(key);
-+@@ -967,7 +1002,7 @@
++@@ -967,7 +1002,7 @@ void ieee80211_key_free(struct ieee80211
 + 	if (key->sdata)
 + 		ieee80211_key_replace(key->sdata, NULL, key->sta,
 + 				      key->conf.flags & IEEE80211_KEY_FLAG_PAIRWISE,
@@ -177,7 +177,7 @@ index 0000000000..5b4e5a3b18
 + 	ieee80211_key_destroy(key, delay_tailroom);
 + }
 + 
-+@@ -1099,7 +1134,7 @@
++@@ -1099,7 +1134,7 @@ static void ieee80211_free_keys_iface(st
 + 	list_for_each_entry_safe(key, tmp, &sdata->key_list, list) {
 + 		ieee80211_key_replace(key->sdata, NULL, key->sta,
 + 				      key->conf.flags & IEEE80211_KEY_FLAG_PAIRWISE,
@@ -186,7 +186,7 @@ index 0000000000..5b4e5a3b18
 + 		list_add_tail(&key->list, keys);
 + 	}
 + 
-+@@ -1120,7 +1155,7 @@
++@@ -1120,7 +1155,7 @@ void ieee80211_remove_link_keys(struct i
 + 			continue;
 + 		ieee80211_key_replace(key->sdata, link, key->sta,
 + 				      key->conf.flags & IEEE80211_KEY_FLAG_PAIRWISE,
@@ -195,7 +195,7 @@ index 0000000000..5b4e5a3b18
 + 		list_add_tail(&key->list, keys);
 + 	}
 + }
-+@@ -1197,7 +1232,7 @@
++@@ -1197,7 +1232,7 @@ void ieee80211_free_sta_keys(struct ieee
 + 			continue;
 + 		ieee80211_key_replace(key->sdata, NULL, key->sta,
 + 				      key->conf.flags & IEEE80211_KEY_FLAG_PAIRWISE,
@@ -204,7 +204,7 @@ index 0000000000..5b4e5a3b18
 + 		__ieee80211_key_destroy(key, key->sdata->vif.type ==
 + 					NL80211_IFTYPE_STATION);
 + 	}
-+@@ -1208,7 +1243,7 @@
++@@ -1208,7 +1243,7 @@ void ieee80211_free_sta_keys(struct ieee
 + 			continue;
 + 		ieee80211_key_replace(key->sdata, NULL, key->sta,
 + 				      key->conf.flags & IEEE80211_KEY_FLAG_PAIRWISE,
@@ -213,6 +213,3 @@ index 0000000000..5b4e5a3b18
 + 		__ieee80211_key_destroy(key, key->sdata->vif.type ==
 + 					NL80211_IFTYPE_STATION);
 + 	}
--- 
-2.43.0
-

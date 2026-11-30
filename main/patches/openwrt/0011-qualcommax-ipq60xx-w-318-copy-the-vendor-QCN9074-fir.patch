@@ -1,4 +1,4 @@
-From b96f4a919b2eb2e025d5adec3c8a11e358e4c04e Mon Sep 17 00:00:00 2001
+From 3cf25fe3b2309dea83afd01ed3254bcb54af0842 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 17 Oct 2026 05:11:50 +0000
 Subject: [PATCH] qualcommax: ipq60xx: w-318: copy the vendor QCN9074 firmware
@@ -87,6 +87,3 @@ index 0000000000..95ffb6d122
 +	esac
 +	;;
 +esac
--- 
-2.43.0
-

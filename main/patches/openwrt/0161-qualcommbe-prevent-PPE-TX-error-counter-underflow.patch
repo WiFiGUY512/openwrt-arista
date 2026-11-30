@@ -1,7 +1,7 @@
-From b54971e1d07d52facba137d30938abc48442299e Mon Sep 17 00:00:00 2001
+From 6be03ebf0925f4f269e50620310cee36d76d902b Mon Sep 17 00:00:00 2001
 From: Satoshi Ikeuchi <satosan.ikm@gmail.com>
 Date: Tue, 20 Oct 2026 22:18:35 +0900
-Subject: [PATCH 161/163] qualcommbe: prevent PPE TX error counter underflow
+Subject: [PATCH] qualcommbe: prevent PPE TX error counter underflow
 
 XGMAC reports total and good TX frames through separate counters. If the
 good-frame count exceeds the total, unsigned subtraction wraps and reports
@@ -24,7 +24,7 @@ Signed-off-by: Satoshi Ikeuchi <satosan.ikm@gmail.com>
 
 diff --git a/target/linux/qualcommbe/patches-6.18/0366-net-ethernet-qualcomm-ppe-prevent-tx-error-counter-underflow.patch b/target/linux/qualcommbe/patches-6.18/0366-net-ethernet-qualcomm-ppe-prevent-tx-error-counter-underflow.patch
 new file mode 100644
-index 00000000000..528af5dfeec
+index 0000000000..528af5dfee
 --- /dev/null
 +++ b/target/linux/qualcommbe/patches-6.18/0366-net-ethernet-qualcomm-ppe-prevent-tx-error-counter-underflow.patch
 @@ -0,0 +1,51 @@
@@ -79,6 +79,3 @@ index 00000000000..528af5dfeec
 + 
 + 	if (ppe_port->gmib_stats) {
 + 		u64 *gsrc = ppe_port->gmib_stats;
--- 
-2.43.0
-

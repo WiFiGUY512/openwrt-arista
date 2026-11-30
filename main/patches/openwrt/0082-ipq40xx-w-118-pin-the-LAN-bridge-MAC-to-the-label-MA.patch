@@ -1,4 +1,4 @@
-From 459d766885e59442f4242bf85474721ea43b58ae Mon Sep 17 00:00:00 2001
+From 25364afe9e7515243a75afe4d3a46a7e49ec0d8f Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 4 Nov 2026 03:45:00 -0600
 Subject: [PATCH] ipq40xx: w-118: pin the LAN bridge MAC to the label MAC
@@ -39,6 +39,3 @@ index f0f0566f3f..95aa83d689 100644
  	avm,fritzbox-7530)
  		local tffsdev=$(find_mtd_chardev "nand-tffs")
  		wan_mac=$(/usr/bin/fritz_tffs_nand -b -d $tffsdev -n macdsl)
--- 
-2.43.0
-

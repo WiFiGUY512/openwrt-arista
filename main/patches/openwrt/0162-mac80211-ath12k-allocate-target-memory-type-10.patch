@@ -1,7 +1,7 @@
-From c283e8984eff4aed13d3be7434ba0b9558a1a68e Mon Sep 17 00:00:00 2001
+From 4bf81a571489dd8ad0ad3cdee501381dea2bfb05 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 27 Nov 2026 12:15:52 -0600
-Subject: [PATCH 162/163] mac80211: ath12k: allocate target memory type 10
+Subject: [PATCH] mac80211: ath12k: allocate target memory type 10
 
 QCN9274 firmware asks for an 8 KiB region of target memory type 10
 (AFC). ath12k answers types it does not know with address 0 and the
@@ -20,21 +20,21 @@ Assisted-by: Claude:claude-opus-5-5
  create mode 100644 package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 27f05060567..fe5741c04b3 100644
+index b670bf0b6d..52fb530e11 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=51
-+PKG_RELEASE:=52
+-PKG_RELEASE:=57
++PKG_RELEASE:=58
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch b/package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch
 new file mode 100644
-index 00000000000..7ef1a5ae214
+index 0000000000..bdbb74dcc5
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath12k/983-wifi-ath12k-allocate-target-memory-type-10.patch
 @@ -0,0 +1,40 @@
@@ -60,7 +60,7 @@ index 00000000000..7ef1a5ae214
 +---
 +--- a/drivers/net/wireless/ath/ath12k/qmi.c
 ++++ b/drivers/net/wireless/ath/ath12k/qmi.c
-+@@ -2651,6 +2651,7 @@
++@@ -2651,6 +2651,7 @@ static int ath12k_qmi_alloc_target_mem_c
 + 		case PAGEABLE_MEM_REGION_TYPE:
 + 		case CALDB_MEM_REGION_TYPE:
 + 		case LPASS_SHARED_V01_REGION_TYPE:
@@ -70,7 +70,7 @@ index 00000000000..7ef1a5ae214
 + 				goto err;
 +--- a/drivers/net/wireless/ath/ath12k/qmi.h
 ++++ b/drivers/net/wireless/ath/ath12k/qmi.h
-+@@ -178,6 +178,7 @@
++@@ -178,6 +178,7 @@ enum ath12k_qmi_target_mem {
 + 	CALDB_MEM_REGION_TYPE = 0x4,
 + 	MLO_GLOBAL_MEM_REGION_TYPE = 0x8,
 + 	PAGEABLE_MEM_REGION_TYPE = 0x9,
@@ -78,6 +78,3 @@ index 00000000000..7ef1a5ae214
 + 	LPASS_SHARED_V01_REGION_TYPE = 0xb,
 + };
 + 
--- 
-2.43.0
-

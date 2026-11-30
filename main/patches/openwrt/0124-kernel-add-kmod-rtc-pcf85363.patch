@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 4f687229a42d074428d575a3fccd551d1560829d Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 11 Nov 2026 01:05:00 -0600
 Subject: [PATCH] kernel: add kmod-rtc-pcf85363
@@ -13,7 +13,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 17 insertions(+)
 
 diff --git a/package/kernel/linux/modules/rtc.mk b/package/kernel/linux/modules/rtc.mk
-index 9b1ace851e6..ce440d5924f 100644
+index 9b1ace851e..ce440d5924 100644
 --- a/package/kernel/linux/modules/rtc.mk
 +++ b/package/kernel/linux/modules/rtc.mk
 @@ -206,6 +206,23 @@ endef
@@ -40,6 +40,3 @@ index 9b1ace851e6..ce440d5924f 100644
  define KernelPackage/rtc-r7301
    SUBMENU:=$(RTC_MENU)
    TITLE:=Epson RTC7301 support
--- 
-2.43.0
-

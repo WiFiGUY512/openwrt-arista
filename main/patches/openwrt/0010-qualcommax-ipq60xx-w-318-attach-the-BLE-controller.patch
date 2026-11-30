@@ -1,4 +1,4 @@
-From c0c464822720c8e3c2cfca85be9b8fffe539f19e Mon Sep 17 00:00:00 2001
+From 9745ca39fc25e0e08d13e9cf1a9b2e1731a2746c Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 17 Oct 2026 05:11:50 +0000
 Subject: [PATCH] qualcommax: ipq60xx: w-318: attach the BLE controller
@@ -58,6 +58,3 @@ index 0000000000..21320f0807
 +	set bluetooth-uart.main.flow_control='0'
 +	set bluetooth-uart.main.enabled='1'
 +EOF
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 58b9a46f014e778fa9542aa7403da582ee5a0449 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 11 Nov 2026 16:13:00 -0600
 Subject: [PATCH] qualcommbe: ipq95xx: c-460: ship the Wi-Fi firmware its
@@ -29,7 +29,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 
 diff --git a/package/firmware/arista-c460-wifi-firmware/Makefile b/package/firmware/arista-c460-wifi-firmware/Makefile
 new file mode 100644
-index 0000000..284c313
+index 0000000000..284c3134d6
 --- /dev/null
 +++ b/package/firmware/arista-c460-wifi-firmware/Makefile
 @@ -0,0 +1,96 @@
@@ -130,7 +130,7 @@ index 0000000..284c313
 +
 +$(eval $(call BuildPackage,arista-c460-wifi-firmware))
 diff --git a/target/linux/qualcommbe/image/ipq95xx.mk b/target/linux/qualcommbe/image/ipq95xx.mk
-index 1c0054d..ee486ae 100644
+index 1c0054dc04..ee486ae033 100644
 --- a/target/linux/qualcommbe/image/ipq95xx.mk
 +++ b/target/linux/qualcommbe/image/ipq95xx.mk
 @@ -21,7 +21,7 @@ define Device/arista_c-460
@@ -142,6 +142,3 @@ index 1c0054d..ee486ae 100644
  		ipq-wifi-arista_c-460 kmod-ath11k-pci kmod-ath12k \
  		kmod-gpio-pca953x kmod-phy-realtek kmod-rtc-pcf85363 \
  		kmod-tpm-tis-spi kmod-usb-storage mkf2fs rtl826x-firmware \
--- 
-2.43.0
-

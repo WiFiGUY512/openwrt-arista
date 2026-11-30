@@ -1,4 +1,4 @@
-From d27da8b54b528c9d70c563e98f6bc0669ecfdf89 Mon Sep 17 00:00:00 2001
+From b6ff4bf6cdcaeabe47dcbd7f77d79e8824988a23 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Tue, 27 Oct 2026 09:40:00 -0500
 Subject: [PATCH] dnsmasq: let the dnsmasq user publish dnsmasq.dns
@@ -22,15 +22,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/package/network/services/dnsmasq/Makefile b/package/network/services/dnsmasq/Makefile
-index b1aa54a3a7..c9a8e5cbf0 100644
+index 3bb9dea6e8..6c2ed8852c 100644
 --- a/package/network/services/dnsmasq/Makefile
 +++ b/package/network/services/dnsmasq/Makefile
 @@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
  PKG_NAME:=dnsmasq
  PKG_UPSTREAM_VERSION:=2.93
  PKG_VERSION:=$(subst test,~~test,$(subst rc,~rc,$(PKG_UPSTREAM_VERSION)))
--PKG_RELEASE:=12
-+PKG_RELEASE:=13
+-PKG_RELEASE:=16
++PKG_RELEASE:=17
  
  PKG_SOURCE:=$(PKG_NAME)-$(PKG_UPSTREAM_VERSION).tar.xz
  PKG_SOURCE_URL:=https://thekelleys.org.uk/dnsmasq/
@@ -46,6 +46,3 @@ index 67c6c20483..61f8266346 100644
  	"access": {
  		"hotplug.dhcp": {
  			"methods": [ "call" ]
--- 
-2.43.0
-

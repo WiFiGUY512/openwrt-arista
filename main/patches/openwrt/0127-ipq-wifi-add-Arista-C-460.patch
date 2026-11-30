@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 4a50ca8cb480b400e85dc137d7fd20c4ee72fd41 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 11 Nov 2026 13:14:00 -0600
 Subject: [PATCH] ipq-wifi: add Arista C-460
@@ -19,7 +19,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 2 insertions(+)
 
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
-index 9bf4a33..31fff04 100644
+index 02e5094beb..a2f01e2282 100644
 --- a/package/firmware/ipq-wifi/Makefile
 +++ b/package/firmware/ipq-wifi/Makefile
 @@ -36,6 +36,7 @@ ALLWIFIBOARDS:= \
@@ -29,15 +29,12 @@ index 9bf4a33..31fff04 100644
 +	arista_c-460 \
  	arista_w-118 \
  	arista_w-318 \
- 	askey_sbe1v1k \
-@@ -257,6 +258,7 @@ $(eval $(call generate-ipq-wifi-package,arista_c-200,Arista C-200))
+ 	aruba_ap-303 \
+@@ -263,6 +264,7 @@ $(eval $(call generate-ipq-wifi-package,arista_c-200,Arista C-200))
  $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
  $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
  $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
 +$(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
  $(eval $(call generate-ipq-wifi-package,arista_w-118,Arista W-118))
  $(eval $(call generate-ipq-wifi-package,arista_w-318,Arista W-318))
- $(eval $(call generate-ipq-wifi-package,askey_sbe1v1k,Askey SBE1V1K))
--- 
-2.43.0
-
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303,Aruba AP-303))

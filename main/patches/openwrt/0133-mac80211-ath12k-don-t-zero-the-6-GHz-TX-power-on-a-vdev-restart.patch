@@ -1,4 +1,4 @@
-From b0a74dc8daf95ed10f844dfb65f2451f1864faab Mon Sep 17 00:00:00 2001
+From 077d018238467ea0be7d221997a805189b1318c0 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 14 Nov 2026 01:10:00 -0600
 Subject: [PATCH] mac80211: ath12k: don't zero the 6 GHz TX power on a vdev
@@ -23,21 +23,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath12k/982-wifi-ath12k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 634c362afb2..9327fcaa9eb 100644
+index cc6201717b..f2cdd960fd 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=42
-+PKG_RELEASE:=43
+-PKG_RELEASE:=48
++PKG_RELEASE:=49
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath12k/982-wifi-ath12k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch b/package/kernel/mac80211/patches/ath12k/982-wifi-ath12k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch
 new file mode 100644
-index 00000000000..870843911b1
+index 0000000000..870843911b
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath12k/982-wifi-ath12k-don-t-zero-the-6-GHz-TX-power-on-a-vdev-restart.patch
 @@ -0,0 +1,77 @@
@@ -118,6 +118,3 @@ index 00000000000..870843911b1
 + 	u8 eirp_power;
 + 	enum wmi_reg_6g_ap_type ap_power_type;
 + 	u8 num_pwr_levels;
--- 
-2.43.0
-

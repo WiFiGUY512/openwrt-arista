@@ -1,4 +1,4 @@
-From a9ce0ad01f2a720d511d6d79edb5a5d00cb28309 Mon Sep 17 00:00:00 2001
+From e811e88ff9dbe1934706c93a02bc9279e106ea87 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 6 Nov 2026 15:14:26 -0600
 Subject: [PATCH] hostapd: add [VHT160] for a channel switch to 160 MHz
@@ -33,26 +33,26 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  ...T160-for-a-channel-switch-to-160-MHz.patch | 118 ++++++++++++++++++
  .../services/hostapd/src/src/ap/ubus.c        |  14 ++-
  3 files changed, 132 insertions(+), 2 deletions(-)
- create mode 100644 package/network/services/hostapd/patches/895-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch
+ create mode 100644 package/network/services/hostapd/patches/933-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 7fe56107e7..608ccdfbe8 100644
+index 0482b2578a..672b39a0c7 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=16
-+PKG_RELEASE:=17
+-PKG_RELEASE:=20
++PKG_RELEASE:=21
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
-diff --git a/package/network/services/hostapd/patches/895-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch b/package/network/services/hostapd/patches/895-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch
+diff --git a/package/network/services/hostapd/patches/933-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch b/package/network/services/hostapd/patches/933-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch
 new file mode 100644
-index 0000000000..7f5e66f2a9
+index 0000000000..d8c9d1229b
 --- /dev/null
-+++ b/package/network/services/hostapd/patches/895-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch
++++ b/package/network/services/hostapd/patches/933-hostapd-add-VHT160-for-a-channel-switch-to-160-MHz.patch
 @@ -0,0 +1,118 @@
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Subject: [PATCH] hostapd: add [VHT160] for a channel switch to 160 MHz
@@ -73,7 +73,7 @@ index 0000000000..7f5e66f2a9
 +---
 +--- a/src/ap/hostapd.c
 ++++ b/src/ap/hostapd.c
-+@@ -6155,19 +6155,65 @@ void hostapd_chan_switch_config(struct h
++@@ -6490,19 +6490,65 @@ static void hostapd_switch_refused(struc
 + }
 + 
 + 
@@ -140,8 +140,8 @@ index 0000000000..7f5e66f2a9
 + 
 + 	ret = hostapd_drv_switch_channel(hapd, settings);
 + 	free_beacon_data(&settings->beacon_csa);
-+@@ -6179,11 +6225,19 @@ int hostapd_switch_channel(struct hostap
-+ 	if (ret) {
++@@ -6515,11 +6561,19 @@ int hostapd_switch_channel(struct hostap
++ 		hostapd_switch_refused(hapd, "channel switch", ret);
 + 		/* if we failed, clean cs parameters */
 + 		hostapd_cleanup_cs_params(hapd);
 +-		return ret;
@@ -163,7 +163,7 @@ index 0000000000..7f5e66f2a9
 + 
 +--- a/src/ap/hostapd.h
 ++++ b/src/ap/hostapd.h
-+@@ -639,6 +639,8 @@ struct hostapd_mld {
++@@ -664,6 +664,8 @@ struct hostapd_mld {
 +  */
 + struct hostapd_iface {
 + 	struct hapd_interfaces *interfaces;
@@ -173,10 +173,10 @@ index 0000000000..7f5e66f2a9
 + 	void *owner;
 + 	char *config_fname;
 diff --git a/package/network/services/hostapd/src/src/ap/ubus.c b/package/network/services/hostapd/src/src/ap/ubus.c
-index 72d92027d8..d873d37f4d 100644
+index 06f8572235..f131cef825 100644
 --- a/package/network/services/hostapd/src/src/ap/ubus.c
 +++ b/package/network/services/hostapd/src/src/ap/ubus.c
-@@ -525,6 +525,9 @@ hostapd_bss_get_features(struct ubus_context *ctx, struct ubus_object *obj,
+@@ -551,6 +551,9 @@ hostapd_bss_get_features(struct ubus_context *ctx, struct ubus_object *obj,
  	blob_buf_init(&b, 0);
  	blobmsg_add_u8(&b, "ht_supported", ht_supported(hapd->iface->hw_features));
  	blobmsg_add_u8(&b, "vht_supported", vht_supported(hapd->iface->hw_features));
@@ -186,7 +186,7 @@ index 72d92027d8..d873d37f4d 100644
  #ifdef CONFIG_WPS
  	blobmsg_add_u8(&b, "wps_link_start", 1);
  	blobmsg_add_u8(&b, "wps_link_cancel", 1);
-@@ -1152,6 +1155,7 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
+@@ -1361,6 +1364,7 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
  	};
  	u8 chwidth = hostapd_get_oper_chwidth(iconf);
  	u8 seg0 = 0, seg1 = 0;
@@ -194,7 +194,7 @@ index 72d92027d8..d873d37f4d 100644
  	int ret = UBUS_STATUS_OK;
  	int i;
  
-@@ -1218,6 +1222,14 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
+@@ -1427,6 +1431,14 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
  		break;
  	}
  
@@ -209,7 +209,7 @@ index 72d92027d8..d873d37f4d 100644
  	hostapd_set_freq_params(&css.freq_params, iconf->hw_mode,
  				css.freq_params.freq,
  				css.freq_params.channel, iconf->enable_edmg,
-@@ -1228,7 +1240,7 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
+@@ -1437,7 +1449,7 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
  				css.freq_params.eht_enabled,
  				css.freq_params.sec_channel_offset,
  				chwidth, seg0, seg1,
@@ -218,6 +218,3 @@ index 72d92027d8..d873d37f4d 100644
  				mode ? &mode->he_capab[IEEE80211_MODE_AP] :
  				NULL,
  				mode ? &mode->eht_capab[IEEE80211_MODE_AP] :
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 757f90a03b6ca619c8355ceddb9b255c82d5bcca Mon Sep 17 00:00:00 2001
+From 052ea44823a3751338e771df07379cf7279d7559 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 21 Nov 2026 16:18:43 -0600
 Subject: [PATCH] ipq806x: c-130: steady LEDs, as Arista's firmware has them
@@ -39,7 +39,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 
 diff --git a/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds
 new file mode 100755
-index 0000000..b136382
+index 0000000000..b136382c1b
 --- /dev/null
 +++ b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/12-mojo-c-130-leds
 @@ -0,0 +1,24 @@
@@ -69,7 +69,7 @@ index 0000000..b136382
 +echo "${DEVICENAME}radio" > "$led/trigger"
 diff --git a/target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led b/target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led
 new file mode 100755
-index 0000000..efe560e
+index 0000000000..efe560ecf2
 --- /dev/null
 +++ b/target/linux/ipq806x/base-files/etc/init.d/mojo-c-130-power-led
 @@ -0,0 +1,18 @@
@@ -93,7 +93,7 @@ index 0000000..efe560e
 +}
 diff --git a/target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led b/target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led
 new file mode 100644
-index 0000000..8e35944
+index 0000000000..8e359445e6
 --- /dev/null
 +++ b/target/linux/ipq806x/base-files/lib/preinit/15_mojo_c_130_power_led
 @@ -0,0 +1,16 @@
@@ -113,6 +113,3 @@ index 0000000..8e35944
 +}
 +
 +boot_hook_add preinit_main mojo_c_130_power_led_off
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From a79f4058cb1d8924b284f4d977d04bca038bbb16 Mon Sep 17 00:00:00 2001
+From 9328125b0659770e9db6927b5bbd879db1ce352f Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:23:09 -0500
 Subject: [PATCH] ucode: backport two fixes Aeolus works around
@@ -243,6 +243,3 @@ index 0000000000..4eebf0537b
 +-- 
 +2.43.0
 +
--- 
-2.43.0
-

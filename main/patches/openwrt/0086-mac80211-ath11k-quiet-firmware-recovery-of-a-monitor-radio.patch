@@ -1,4 +1,4 @@
-From 2fbab691b76e0d3b5440ca4637ebfa6ae207dcbf Mon Sep 17 00:00:00 2001
+From a1d3d9be19e68582e8bbc4c1e21c15da4c516717 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 04:37:53 -0600
 Subject: [PATCH] mac80211: ath11k: quiet firmware recovery of a monitor radio
@@ -26,21 +26,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/122-wifi-ath11k-don-t-leave-a-monitor-vif-started-when-its-stop-fails.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 8f267ec551..d63c6d9332 100644
+index d0410b5bc3..bcbd4066a2 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=28
-+PKG_RELEASE:=29
+-PKG_RELEASE:=35
++PKG_RELEASE:=36
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/121-wifi-ath11k-don-t-report-a-regulatory-event-skipped-in-recovery.patch b/package/kernel/mac80211/patches/ath11k/121-wifi-ath11k-don-t-report-a-regulatory-event-skipped-in-recovery.patch
 new file mode 100644
-index 0000000000..10d951555f
+index 0000000000..e45e656157
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/121-wifi-ath11k-don-t-report-a-regulatory-event-skipped-in-recovery.patch
 @@ -0,0 +1,41 @@
@@ -73,7 +73,7 @@ index 0000000000..10d951555f
 +---
 +--- a/drivers/net/wireless/ath/ath11k/reg.c
 ++++ b/drivers/net/wireless/ath/ath11k/reg.c
-+@@ -754,7 +754,10 @@ int ath11k_reg_handle_chan_list(struct a
++@@ -911,7 +911,10 @@ int ath11k_reg_handle_chan_list(struct a
 + 	if (test_bit(ATH11K_FLAG_RECOVERY, &ab->dev_flags) &&
 + 	    ab->default_regd[pdev_idx]) {
 + 		spin_unlock_bh(&ab->base_lock);
@@ -146,6 +146,3 @@ index 0000000000..8645d27452
 + 
 + 		arvif->is_started = false;
 + 		mutex_unlock(&ar->conf_mutex);
--- 
-2.43.0
-

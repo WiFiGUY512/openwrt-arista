@@ -1,4 +1,4 @@
-From 7434e9735725f03b0c5e0b249efa2864faab2e25 Mon Sep 17 00:00:00 2001
+From 6b34b8a9d823ee1681eb1f7097c04a1f1a23a732 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 26 Oct 2026 22:00:00 -0500
 Subject: [PATCH] hostapd: remove the interfaces of a phy that is gone
@@ -28,10 +28,10 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 31 insertions(+)
 
 diff --git a/package/network/services/hostapd/files/hostapd.uc b/package/network/services/hostapd/files/hostapd.uc
-index b9c43d692b..7c7a7f70db 100644
+index c76fac22eb..0fabdd2cd2 100644
 --- a/package/network/services/hostapd/files/hostapd.uc
 +++ b/package/network/services/hostapd/files/hostapd.uc
-@@ -1643,6 +1643,33 @@ function iface_config_remove(name, old_config)
+@@ -1644,6 +1644,33 @@ function iface_config_remove(name, old_config)
  	return iface_remove(old_config);
  }
  
@@ -65,7 +65,7 @@ index b9c43d692b..7c7a7f70db 100644
  // No fallback to a PHY restart, which would take the other BSSes down.
  // bss is the object of the hook: hostapd freed the BSS data before the hook,
  // and hostapd.bss still holds the object it released then.
-@@ -1783,6 +1810,8 @@ function iface_set_config(name, config)
+@@ -1846,6 +1873,8 @@ function iface_set_config(name, config)
  	let phydev = phy_open(phy, config.radio_idx);
  	if (!phydev) {
  		hostapd.printf(`Failed to open phy ${phy}`);
@@ -74,7 +74,7 @@ index b9c43d692b..7c7a7f70db 100644
  		return false;
  	}
  
-@@ -2467,6 +2496,8 @@ let main_obj = {
+@@ -2541,6 +2570,8 @@ let main_obj = {
  			if (!phy)
  				return libubus.STATUS_INVALID_ARGUMENT;
  
@@ -83,6 +83,3 @@ index b9c43d692b..7c7a7f70db 100644
  			if (prev_file && !hostapd.data.config[name]) {
  				let config = iface_load_config(phy, radio, prev_file);
  				if (config)
--- 
-2.43.0
-

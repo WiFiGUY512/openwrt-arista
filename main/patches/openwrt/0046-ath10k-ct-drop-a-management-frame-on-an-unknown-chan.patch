@@ -1,4 +1,4 @@
-From f64a5e359da998fb8e5c702663084d116bb4e27a Mon Sep 17 00:00:00 2001
+From 45a4e29025728881f318e790ae82f8aa51603707 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:02:41 -0500
 Subject: [PATCH] ath10k-ct: drop a management frame on an unknown channel
@@ -101,6 +101,3 @@ index 0000000000..e7829242e0
 + 		dev_kfree_skb(skb);
 + 		return 0;
 + 	}
--- 
-2.43.0
-

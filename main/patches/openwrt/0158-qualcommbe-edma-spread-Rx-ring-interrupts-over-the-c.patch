@@ -1,8 +1,7 @@
-From 36cf073b6078a11504be51eed6532a6d0fedac6b Mon Sep 17 00:00:00 2001
+From 7c4c6de6c1a86a964bf10b499de1930fc610a6db Mon Sep 17 00:00:00 2001
 From: Alex Rau <alex@retroduction.org>
 Date: Wed, 21 Oct 2026 02:14:34 +0200
-Subject: [PATCH 158/163] qualcommbe: edma: spread Rx ring interrupts over the
- cores
+Subject: [PATCH] qualcommbe: edma: spread Rx ring interrupts over the cores
 
 Add a patch for the PPE EDMA driver. It maps the PPE queues of each
 core to its own Rx descriptor ring and spreads received flows over
@@ -31,7 +30,7 @@ Signed-off-by: Alex Rau <alex@retroduction.org>
 
 diff --git a/target/linux/qualcommbe/patches-6.18/0368-net-ethernet-qualcomm-edma-spread-Rx-ring-interrupts-over-cores.patch b/target/linux/qualcommbe/patches-6.18/0368-net-ethernet-qualcomm-edma-spread-Rx-ring-interrupts-over-cores.patch
 new file mode 100644
-index 00000000000..d3725c1577f
+index 0000000000..d3725c1577
 --- /dev/null
 +++ b/target/linux/qualcommbe/patches-6.18/0368-net-ethernet-qualcomm-edma-spread-Rx-ring-interrupts-over-cores.patch
 @@ -0,0 +1,54 @@
@@ -89,6 +88,3 @@ index 00000000000..d3725c1577f
 + 		free_irq(edma_ctx->intr_info.intr_rx[i],
 + 			 (void *)&edma_ctx->rx_rings[i]);
 + 		kfree(edma_rxdesc_irq_name[i]);
--- 
-2.43.0
-

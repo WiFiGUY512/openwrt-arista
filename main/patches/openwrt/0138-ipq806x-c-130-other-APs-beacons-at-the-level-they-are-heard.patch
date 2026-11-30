@@ -1,4 +1,4 @@
-From 3f07b38d90d434de7b5bfc9406e098c17e92b14f Mon Sep 17 00:00:00 2001
+From e9bb2f5e64ecaf303d0559c8fd57617c1a3fc11c Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 03:48:08 -0600
 Subject: [PATCH] ipq806x: c-130: other APs' beacons at the level they are
@@ -31,7 +31,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 
 diff --git a/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels
 new file mode 100755
-index 0000000..0ab694d
+index 0000000000..0ab694d593
 --- /dev/null
 +++ b/target/linux/ipq806x/base-files/etc/hotplug.d/ieee80211/13-mojo-c-130-beacon-levels
 @@ -0,0 +1,17 @@
@@ -52,6 +52,3 @@ index 0000000..0ab694d
 +done
 +[ -w "$f" ] && echo 0 > "$f"
 +exit 0
--- 
-2.43.0
-

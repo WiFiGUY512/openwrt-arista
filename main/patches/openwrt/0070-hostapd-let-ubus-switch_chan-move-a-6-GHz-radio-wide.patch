@@ -1,4 +1,4 @@
-From a7a0f5080b00b0ed3310857d2917123f4632f55b Mon Sep 17 00:00:00 2001
+From fe49c1588892a685f178f939f9699d3a4ced1312 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 15:11:55 -0600
 Subject: [PATCH] hostapd: let ubus switch_chan move a 6 GHz radio wider than
@@ -28,23 +28,23 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 10 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 827f6c2ca0..45be25fee3 100644
+index 1871dc85c7..5c1730bbe6 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=10
-+PKG_RELEASE:=11
+-PKG_RELEASE:=14
++PKG_RELEASE:=15
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
 diff --git a/package/network/services/hostapd/src/src/ap/ubus.c b/package/network/services/hostapd/src/src/ap/ubus.c
-index 1756c7e4a7..72d92027d8 100644
+index d721d5ca98..06f8572235 100644
 --- a/package/network/services/hostapd/src/src/ap/ubus.c
 +++ b/package/network/services/hostapd/src/src/ap/ubus.c
-@@ -1197,6 +1197,15 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
+@@ -1406,6 +1406,15 @@ hostapd_switch_chan(struct ubus_context *ctx, struct ubus_object *obj,
  	if (!css.freq_params.channel)
  		return UBUS_STATUS_NOT_SUPPORTED;
  
@@ -60,6 +60,3 @@ index 1756c7e4a7..72d92027d8 100644
  	switch (css.freq_params.bandwidth) {
  	case 160:
  		chwidth = CHANWIDTH_160MHZ;
--- 
-2.43.0
-

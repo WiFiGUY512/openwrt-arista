@@ -1,4 +1,4 @@
-From 43c4669785a37eebada98e924b15a6e3e999414e Mon Sep 17 00:00:00 2001
+From 569057aae65a1a33f65d0384ced91ee507b13699 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 00:53:34 -0500
 Subject: [PATCH] ucode: backport the per-call ubus request prototype fix
@@ -453,6 +453,3 @@ index 0000000000..ad495ba76d
 +-- 
 +2.43.0
 +
--- 
-2.43.0
-

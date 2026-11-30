@@ -1,4 +1,4 @@
-From 6448c8393e2e1aa912247ce32df35cfb234b2578 Mon Sep 17 00:00:00 2001
+From 61d39628976bc1834d124e36a33f2b59f8bd2551 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 24 Oct 2026 00:40:00 +0000
 Subject: [PATCH] mac80211: ath11k: don't free a monitor buffer the device
@@ -29,15 +29,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/102-wifi-ath11k-don-t-free-a-monitor-buffer-the-device-still-holds.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 40aac6fd26..04af0748d9 100644
+index a14061a91a..13afab0f5a 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=13
-+PKG_RELEASE:=14
+-PKG_RELEASE:=20
++PKG_RELEASE:=21
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
@@ -122,6 +122,3 @@ index 0000000000..ac95b2d89d
 + 			if (!rxcb->unmapped) {
 + 				dma_unmap_single(ar->ab->dev, rxcb->paddr,
 + 						 msdu->len +
--- 
-2.43.0
-

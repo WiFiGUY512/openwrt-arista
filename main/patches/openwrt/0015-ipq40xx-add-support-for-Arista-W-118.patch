@@ -1,4 +1,4 @@
-From 7c10dd795ddf7df33ae5152ced7fd68e28b2485e Mon Sep 17 00:00:00 2001
+From a215876cbcce8038a663c8a16984f36e292059be Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 19 Oct 2026 14:19:01 -0500
 Subject: [PATCH] ipq40xx: add support for Arista W-118
@@ -110,7 +110,7 @@ index 25e0d5e3be..ffe95370d6 100644
  	ubootenv_add_uci_config "/dev/mtd13" "0x0" "0x10000" "0x10000"
  	;;
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
-index fdc4ed5f89..9398541359 100644
+index 6720f9d513..6f7a5a5ac2 100644
 --- a/package/firmware/ipq-wifi/Makefile
 +++ b/package/firmware/ipq-wifi/Makefile
 @@ -34,6 +34,7 @@ ALLWIFIBOARDS:= \
@@ -119,16 +119,16 @@ index fdc4ed5f89..9398541359 100644
  	arista_c-360 \
 +	arista_w-118 \
  	arista_w-318 \
- 	askey_sbe1v1k \
- 	asus_rt-ax89x \
-@@ -252,6 +253,7 @@ $(eval $(call generate-ipq-wifi-package,aliyun_ap8220,Aliyun AP8220))
+ 	aruba_ap-303 \
+ 	aruba_ap-303h \
+@@ -258,6 +259,7 @@ $(eval $(call generate-ipq-wifi-package,aliyun_ap8220,Aliyun AP8220))
  $(eval $(call generate-ipq-wifi-package,arcadyan_aw1000,Arcadyan AW1000))
  $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
  $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
 +$(eval $(call generate-ipq-wifi-package,arista_w-118,Arista W-118))
  $(eval $(call generate-ipq-wifi-package,arista_w-318,Arista W-318))
- $(eval $(call generate-ipq-wifi-package,askey_sbe1v1k,Askey SBE1V1K))
- $(eval $(call generate-ipq-wifi-package,asus_rt-ax89x,Asus RT-AX89X))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303,Aruba AP-303))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303h,Aruba AP-303H))
 diff --git a/target/linux/ipq40xx/base-files/etc/board.d/01_leds b/target/linux/ipq40xx/base-files/etc/board.d/01_leds
 index 78d84d562d..3896bd142e 100644
 --- a/target/linux/ipq40xx/base-files/etc/board.d/01_leds
@@ -604,7 +604,7 @@ index 0000000000..a05eb0fd3e
 +	status = "okay";
 +};
 diff --git a/target/linux/ipq40xx/image/generic.mk b/target/linux/ipq40xx/image/generic.mk
-index 8167391639..7f5231d597 100644
+index 6f072a21f0..ef0d68ad98 100644
 --- a/target/linux/ipq40xx/image/generic.mk
 +++ b/target/linux/ipq40xx/image/generic.mk
 @@ -162,6 +162,18 @@ define Device/alfa-network_ap120c-ac
@@ -626,6 +626,3 @@ index 8167391639..7f5231d597 100644
  define Device/aruba_glenmorangie
  	$(call Device/FitImageLzma)
  	DEVICE_VENDOR := Aruba
--- 
-2.43.0
-

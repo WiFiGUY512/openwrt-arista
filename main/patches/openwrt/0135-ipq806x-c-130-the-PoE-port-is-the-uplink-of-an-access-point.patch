@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 774fe86376c3e80d8602de20218182b2c42f8737 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 16 Nov 2026 04:55:00 -0600
 Subject: [PATCH] ipq806x: c-130: the PoE port is the uplink of an access point
@@ -19,6 +19,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/target/linux/ipq806x/base-files/etc/board.d/02_network b/target/linux/ipq806x/base-files/etc/board.d/02_network
+index 2c6a0846c9..f55f08024f 100644
 --- a/target/linux/ipq806x/base-files/etc/board.d/02_network
 +++ b/target/linux/ipq806x/base-files/etc/board.d/02_network
 @@ -16,10 +16,12 @@ ipq806x_setup_interfaces()
@@ -36,6 +37,3 @@ diff --git a/target/linux/ipq806x/base-files/etc/board.d/02_network b/target/lin
  	askey,rt4230w-rev6|\
  	asrock,g10|\
  	buffalo,wxr-2533dhp|\
--- 
-2.43.0
-

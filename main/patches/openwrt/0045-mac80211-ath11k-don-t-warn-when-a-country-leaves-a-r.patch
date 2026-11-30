@@ -1,4 +1,4 @@
-From 97c3863629d9b8d0de648dd69338ad66e490167e Mon Sep 17 00:00:00 2001
+From 83bce46db8e802aee81a474b4cdc0ef964690d7e Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:00:47 -0500
 Subject: [PATCH] mac80211: ath11k: don't warn when a country leaves a radio
@@ -23,21 +23,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100755 package/kernel/mac80211/patches/ath11k/112-wifi-ath11k-don-t-warn-when-a-country-leaves-a-pdev-without-channels.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 89c6e626dd..053348b279 100644
+index d63c6d9332..59d532cff8 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=22
-+PKG_RELEASE:=23
+-PKG_RELEASE:=29
++PKG_RELEASE:=30
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/112-wifi-ath11k-don-t-warn-when-a-country-leaves-a-pdev-without-channels.patch b/package/kernel/mac80211/patches/ath11k/112-wifi-ath11k-don-t-warn-when-a-country-leaves-a-pdev-without-channels.patch
 new file mode 100755
-index 0000000000..a982ef1515
+index 0000000000..30edb93ae9
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/112-wifi-ath11k-don-t-warn-when-a-country-leaves-a-pdev-without-channels.patch
 @@ -0,0 +1,51 @@
@@ -73,10 +73,10 @@ index 0000000000..a982ef1515
 +
 +--- a/drivers/net/wireless/ath/ath11k/reg.c
 ++++ b/drivers/net/wireless/ath/ath11k/reg.c
-+@@ -143,8 +143,16 @@ int ath11k_reg_update_chan_list(struct ath11k *ar, bool wait)
++@@ -143,8 +143,16 @@ int ath11k_reg_update_chan_list(struct a
 + 		}
 + 	}
-+
++ 
 +-	if (WARN_ON(!num_channels))
 +-		return -EINVAL;
 ++	/* A regulatory domain can leave a pdev with no usable channel, as
@@ -89,9 +89,6 @@ index 0000000000..a982ef1515
 ++			   ar->pdev->pdev_id);
 ++		return 0;
 ++	}
-+
++ 
 + 	params = kzalloc_flex(*params, ch_param, num_channels);
 + 	if (!params)
--- 
-2.43.0
-

@@ -3,12 +3,12 @@
 # Arista devices were merged (they come from patches/openwrt, the upstream
 # pull requests as they stand).
 OPENWRT_URL=https://git.openwrt.org/openwrt/openwrt.git
-OPENWRT_COMMIT=7edc67adadb1e2d21ca53b0377086f80224a6cba
-FEED_packages=https://git.openwrt.org/feed/packages.git^50a97173cfafdbb037330f59da753b21a9a0fe59
-FEED_luci=https://git.openwrt.org/project/luci.git^5599f42b0eb861cd0414391fb412b0947b1e4e13
+OPENWRT_COMMIT=899e928421cf1f6c729db32fc10816720cc98f16
+FEED_packages=https://git.openwrt.org/feed/packages.git^a917c3b2bfe26560898f514a1e36017492aa0ddd
+FEED_luci=https://git.openwrt.org/project/luci.git^688b22fbc420365fe9d24d87db1767d83b49a257
 FEED_routing=https://git.openwrt.org/feed/routing.git^ea8633da9c461a9bdc62a0323439d31180762e03
-FEED_telephony=https://git.openwrt.org/feed/telephony.git^9bcb6d71db03377ff49ccb099be763add9a5b059
-FEED_video=https://github.com/openwrt/video.git^4582d70fd21665c4d53b740c76bdf0b390ef9c88
+FEED_telephony=https://git.openwrt.org/feed/telephony.git^06feffc2c154993f555b43756ef7db6dd7e58225
+FEED_video=https://github.com/openwrt/video.git^aa12a26a06b151429b7f0dea4144e9eb75b9bde8
 # The radios' board files (ipq-wifi): qca-wireless at OpenWrt's commit, with
 # the board-file pull requests' commits on it (#176 C-360, merged since;
 # #175 C-260, #178 W-318, #179 W-118, #182 C-230), the C-200's (87c49861,

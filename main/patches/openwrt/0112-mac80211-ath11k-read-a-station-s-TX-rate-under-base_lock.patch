@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From a0444bbd870026533215bfdd4fee71c3eeb417b2 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 11 Nov 2026 19:06:46 -0600
 Subject: [PATCH] mac80211: ath11k: read a station's TX rate under base_lock
@@ -18,29 +18,29 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/kernel/mac80211/Makefile              |  2 +-
- ...-a-station-s-TX-rate-under-base_lock.patch | 84 +++++++++++++++++++
- 2 files changed, 85 insertions(+), 1 deletion(-)
+ ...-a-station-s-TX-rate-under-base_lock.patch | 79 +++++++++++++++++++
+ 2 files changed, 80 insertions(+), 1 deletion(-)
  create mode 100644 package/kernel/mac80211/patches/ath11k/988-wifi-ath11k-read-a-station-s-TX-rate-under-base_lock.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 360d2a56c15..4902e2e7969 100644
+index f3a5dc04e4..d3343b12cb 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=39
-+PKG_RELEASE:=40
+-PKG_RELEASE:=45
++PKG_RELEASE:=46
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/988-wifi-ath11k-read-a-station-s-TX-rate-under-base_lock.patch b/package/kernel/mac80211/patches/ath11k/988-wifi-ath11k-read-a-station-s-TX-rate-under-base_lock.patch
 new file mode 100644
-index 00000000000..bb36c7e9f20
+index 0000000000..e870074aa2
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/988-wifi-ath11k-read-a-station-s-TX-rate-under-base_lock.patch
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,79 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Date: Wed, 11 Nov 2026 19:06:45 -0600
@@ -76,11 +76,9 @@ index 00000000000..bb36c7e9f20
 + drivers/net/wireless/ath/ath11k/mac.c | 26 ++++++++++++++++----------
 + 1 file changed, 16 insertions(+), 10 deletions(-)
 +
-+diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
-+index f383992..e4ca783 100644
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -9605,6 +9605,7 @@ static void ath11k_mac_op_sta_statistics(struct ieee80211_hw *hw,
++@@ -9605,6 +9605,7 @@ static void ath11k_mac_op_sta_statistics
 + {
 + 	struct ath11k_sta *arsta = ath11k_sta_to_arsta(sta);
 + 	struct ath11k *ar = arsta->arvif->ar;
@@ -88,7 +86,7 @@ index 00000000000..bb36c7e9f20
 + 	s8 signal;
 + 	bool db2dbm = test_bit(WMI_TLV_SERVICE_HW_DB2DBM_CONVERSION_SUPPORT,
 + 			       ar->ab->wmi_ab.svc_map);
-+@@ -9618,18 +9619,23 @@ static void ath11k_mac_op_sta_statistics(struct ieee80211_hw *hw,
++@@ -9618,18 +9619,23 @@ static void ath11k_mac_op_sta_statistics
 + 	sinfo->tx_retries = arsta->tx_retries;
 + 	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_RETRIES);
 + 
@@ -122,9 +120,3 @@ index 00000000000..bb36c7e9f20
 + 		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_BITRATE);
 + 	}
 + 
-+-- 
-+2.43.0
-+
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 635258003d6bc1f7f5cc2b01d3e862c8df762b4d Mon Sep 17 00:00:00 2001
+From 8aabeb0e7d804d12adc2764adf2c99e20601d341 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 13:24:32 -0600
 Subject: [PATCH] hostapd: let wpad hear udebug appear
@@ -38,15 +38,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 261be19335..7fe56107e7 100644
+index 5bcec84421..0482b2578a 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=15
-+PKG_RELEASE:=16
+-PKG_RELEASE:=19
++PKG_RELEASE:=20
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
@@ -62,6 +62,3 @@ index 8719affe01..54785a408b 100644
  	"publish": [ "hostapd", "hostapd.*", "wpa_supplicant", "wpa_supplicant.*", "hostapd-auth" ],
  	"send": [ "bss.*", "wps_credentials" ]
  }
--- 
-2.43.0
-

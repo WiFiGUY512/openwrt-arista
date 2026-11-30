@@ -1,4 +1,4 @@
-From 5ed917a394c858e62cac74967da7a75c7a8567e7 Mon Sep 17 00:00:00 2001
+From 9b9fb1326e733a055b8f7cc611e7a329e4cf396e Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 02:44:08 -0600
 Subject: [PATCH] mac80211: ath11k: look for firmware-N.bin without the
@@ -24,21 +24,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100755 package/kernel/mac80211/patches/ath11k/116-wifi-ath11k-look-for-firmware-N.bin-without-the-user-space-fallback.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 49064b6d36..65ed559be6 100644
+index f15deb20d7..d457f82e22 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=24
-+PKG_RELEASE:=25
+-PKG_RELEASE:=31
++PKG_RELEASE:=32
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/116-wifi-ath11k-look-for-firmware-N.bin-without-the-user-space-fallback.patch b/package/kernel/mac80211/patches/ath11k/116-wifi-ath11k-look-for-firmware-N.bin-without-the-user-space-fallback.patch
 new file mode 100755
-index 0000000000..a8155ac3a9
+index 0000000000..4b8e127482
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/116-wifi-ath11k-look-for-firmware-N.bin-without-the-user-space-fallback.patch
 @@ -0,0 +1,44 @@
@@ -68,7 +68,7 @@ index 0000000000..a8155ac3a9
 +---
 +--- a/drivers/net/wireless/ath/ath11k/fw.c
 ++++ b/drivers/net/wireless/ath/ath11k/fw.c
-+@@ -16,10 +16,14 @@
++@@ -16,10 +16,14 @@ static int ath11k_fw_request_firmware_ap
 + 	struct ath11k_fw_ie *hdr;
 + 	const u8 *data;
 + 	__le32 *timestamp;
@@ -86,6 +86,3 @@ index 0000000000..a8155ac3a9
 + 		ath11k_dbg(ab, ATH11K_DBG_BOOT, "failed to load %s: %d\n", name, ret);
 + 		ab->fw.fw = NULL;
 + 		return ret;
--- 
-2.43.0
-

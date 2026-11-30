@@ -1,4 +1,4 @@
-From ee1dbf3f88813ece5283a4b88cf0b787a047fef8 Mon Sep 17 00:00:00 2001
+From 3fe78008f387eda5bae3937f179089d0a225c512 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 14:54:57 -0600
 Subject: [PATCH] ucode: send a rule's iif and oif to rtnl as interface names
@@ -91,6 +91,3 @@ index 0000000000..95db85ec74
 +-- 
 +2.43.0
 +
--- 
-2.43.0
-

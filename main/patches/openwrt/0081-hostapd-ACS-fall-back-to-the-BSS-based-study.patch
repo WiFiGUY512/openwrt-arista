@@ -1,4 +1,4 @@
-From b0963e3e13487357cf06e34769c60df5f19f64f3 Mon Sep 17 00:00:00 2001
+From 4b532cf71f6938025d279fb082f105ed36eef223 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 4 Nov 2026 02:25:00 -0600
 Subject: [PATCH] hostapd: ACS: fall back to the BSS-based study
@@ -17,28 +17,28 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/network/services/hostapd/Makefile     |  2 +-
- ...based-study-when-the-survey-finds-no.patch | 67 +++++++++++++++++++
+ ...-the-BSS-based-study-when-the-survey.patch | 67 +++++++++++++++++++
  2 files changed, 68 insertions(+), 1 deletion(-)
- create mode 100644 package/network/services/hostapd/patches/889-ACS-fall-back-to-the-BSS-based-study-when-the-survey-finds-no.patch
+ create mode 100644 package/network/services/hostapd/patches/930-ACS-Fall-back-to-the-BSS-based-study-when-the-survey.patch
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 835439bef4..0819538c1c 100644
+index dc33b428ce..b422fa38a3 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=12
-+PKG_RELEASE:=13
+-PKG_RELEASE:=16
++PKG_RELEASE:=17
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
-diff --git a/package/network/services/hostapd/patches/889-ACS-fall-back-to-the-BSS-based-study-when-the-survey-finds-no.patch b/package/network/services/hostapd/patches/889-ACS-fall-back-to-the-BSS-based-study-when-the-survey-finds-no.patch
+diff --git a/package/network/services/hostapd/patches/930-ACS-Fall-back-to-the-BSS-based-study-when-the-survey.patch b/package/network/services/hostapd/patches/930-ACS-Fall-back-to-the-BSS-based-study-when-the-survey.patch
 new file mode 100644
 index 0000000000..eb5c6dc63f
 --- /dev/null
-+++ b/package/network/services/hostapd/patches/889-ACS-fall-back-to-the-BSS-based-study-when-the-survey-finds-no.patch
++++ b/package/network/services/hostapd/patches/930-ACS-Fall-back-to-the-BSS-based-study-when-the-survey.patch
 @@ -0,0 +1,67 @@
 +From c927563edeb439756e718b4011ee6058be9e5fe7 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
@@ -107,6 +107,3 @@ index 0000000000..eb5c6dc63f
 + 	if (!ideal_chan) {
 + 		wpa_printf(MSG_ERROR, "ACS: Failed to compute ideal channel");
 + 		err = -1;
--- 
-2.43.0
-

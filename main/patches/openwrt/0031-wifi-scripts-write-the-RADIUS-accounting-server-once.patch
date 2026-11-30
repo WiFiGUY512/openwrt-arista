@@ -1,4 +1,4 @@
-From 730d818f4dcc559b5a75f55d62cf299cf61e81a1 Mon Sep 17 00:00:00 2001
+From 86c9c579065cc44907696ce20c267ced10c7acce Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 28 Oct 2026 01:20:00 -0500
 Subject: [PATCH] wifi-scripts: write the RADIUS accounting server once
@@ -24,20 +24,20 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 1 insertion(+), 2 deletions(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index 5637a82ef8..e3e1b8860a 100644
+index e3e1b8860a..a2c88bffdb 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=4
-+PKG_RELEASE:=5
+-PKG_RELEASE:=5
++PKG_RELEASE:=6
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc
-index 3afc20006f..c1f4cd38f5 100644
+index 755b18267a..31d5a50fbb 100644
 --- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc
 +++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/ap.uc
 @@ -342,7 +342,6 @@ function iface_auth_type(config, band, eht) {
@@ -48,6 +48,3 @@ index 3afc20006f..c1f4cd38f5 100644
  		}
  
  		if (config.radius_das_client && config.radius_das_secret) {
--- 
-2.43.0
-

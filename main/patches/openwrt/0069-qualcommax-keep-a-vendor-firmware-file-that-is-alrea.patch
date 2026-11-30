@@ -1,4 +1,4 @@
-From 2cb89452ecd916f4e422a1294b414fe88a2d9ba1 Mon Sep 17 00:00:00 2001
+From ac4951b312d40a15cedcf6db33d7c2626eb3d1af Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 15:03:38 -0600
 Subject: [PATCH] qualcommax: keep a vendor firmware file that is already there
@@ -51,6 +51,3 @@ index bd2b17183d..113883e225 100644
  			[ -s "$tmp/$src/$f" ] && cp "$tmp/$src/$f" "/lib/firmware/${FIRMWARE%/*}/$f"
  		done
  		rm -rf "$tmp"
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 6862895388c5be115fdcd0f517d9b67997e33eaf Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 20:39:10 -0600
 Subject: [PATCH] ipq40xx: o-105: light both LAN LEDs by link
@@ -68,6 +68,3 @@ index 0e9258b592..210d2cb260 100644
  		led@0 {
  			reg = <0>;
  			color = <LED_COLOR_ID_GREEN>;
--- 
-2.43.0
-

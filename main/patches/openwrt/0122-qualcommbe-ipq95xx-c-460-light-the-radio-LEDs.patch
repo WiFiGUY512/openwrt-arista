@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 72f4e6d594cb7be0abba447c5dd4f6356507811a Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Tue, 10 Nov 2026 23:45:00 -0600
 Subject: [PATCH] qualcommbe: ipq95xx: c-460: light the radio LEDs
@@ -25,7 +25,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 
 diff --git a/target/linux/qualcommbe/ipq95xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-460-leds b/target/linux/qualcommbe/ipq95xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-460-leds
 new file mode 100755
-index 00000000000..25e7fc708f0
+index 0000000000..25e7fc708f
 --- /dev/null
 +++ b/target/linux/qualcommbe/ipq95xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-460-leds
 @@ -0,0 +1,30 @@
@@ -59,6 +59,3 @@ index 00000000000..25e7fc708f0
 +esac
 +
 +echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
--- 
-2.43.0
-

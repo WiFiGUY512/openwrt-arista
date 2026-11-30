@@ -1,4 +1,4 @@
-From 7b874a88e06d031d932f05f41a818f4bcd6e0aba Mon Sep 17 00:00:00 2001
+From 1983f8c0d395fc9d4c44faf1ce60a8c4c234c538 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 29 Nov 2026 19:23:06 -0600
 Subject: [PATCH] ipq806x: c-130: the QCA9994s' own board data, from Arista's
@@ -167,7 +167,7 @@ index 0000000000..5700fd8f4d
 +	boot_hook_add preinit_main c130_board_data
 +fi
 diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
-index b5ebe79bed..be85574463 100644
+index 4b3d962ed6..d2255fbbf1 100644
 --- a/target/linux/ipq806x/image/generic.mk
 +++ b/target/linux/ipq806x/image/generic.mk
 @@ -357,7 +357,7 @@ define Device/mojo_c-130
@@ -179,6 +179,3 @@ index b5ebe79bed..be85574463 100644
  	SOC := qcom-ipq8068
  	BLOCKSIZE := 128k
  	PAGESIZE := 2048
--- 
-2.43.0
-

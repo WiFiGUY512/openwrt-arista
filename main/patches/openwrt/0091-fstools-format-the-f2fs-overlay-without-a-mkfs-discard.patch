@@ -1,4 +1,4 @@
-From 704e4c0d4ea4ae2d736494df8b4e10d3e97393f3 Mon Sep 17 00:00:00 2001
+From 2abba852906f1769511052930ef549d1fd29a0e2 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 10:35:52 -0600
 Subject: [PATCH] fstools: format the f2fs overlay without a mkfs discard
@@ -17,7 +17,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/system/fstools/patches/100-libfstools-format-the-f2fs-overlay-without-a-discard.patch
 
 diff --git a/package/system/fstools/Makefile b/package/system/fstools/Makefile
-index 18ff62faa0..24e5e8ecd6 100644
+index e06d115493..327680808a 100644
 --- a/package/system/fstools/Makefile
 +++ b/package/system/fstools/Makefile
 @@ -8,7 +8,7 @@
@@ -64,6 +64,3 @@ index 0000000000..630ac9c63b
 + 			}
 + 		} else {
 + 			snprintf(str, sizeof(str), "mkfs.ext4 -q -F -L rootfs_data %s", v->blk);
--- 
-2.43.0
-

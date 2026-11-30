@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From fad02601bdd19d55326835aecbff314533e1bf26 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 9 Nov 2026 10:30:00 -0600
 Subject: [PATCH] hostapd: FT: defer the PTK until association
@@ -29,27 +29,28 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/network/services/hostapd/Makefile     |  2 +-
- ...nassociated-AP-clients.patch | 88 ++++++++++++
+ ...allation-for-unassociated-AP-clients.patch | 88 +++++++++++++++++++
  2 files changed, 89 insertions(+), 1 deletion(-)
+ create mode 100644 package/network/services/hostapd/patches/928-ft-defer-PTK-installation-for-unassociated-AP-clients.patch
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 608ccdfbe88439af0ef078b11c10b3c0b938d423..0876c431af53b0f47ef0523804954f27a4ff8ad3 100644
+index 672b39a0c7..3866502495 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=17
-+PKG_RELEASE:=18
+-PKG_RELEASE:=21
++PKG_RELEASE:=22
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
-diff --git a/package/network/services/hostapd/patches/896-ft-defer-PTK-installation-for-unassociated-AP-clients.patch b/package/network/services/hostapd/patches/896-ft-defer-PTK-installation-for-unassociated-AP-clients.patch
+diff --git a/package/network/services/hostapd/patches/928-ft-defer-PTK-installation-for-unassociated-AP-clients.patch b/package/network/services/hostapd/patches/928-ft-defer-PTK-installation-for-unassociated-AP-clients.patch
 new file mode 100644
-index 0000000000000000000000000000000000000000..24d3dc58a4a524d530321c3b8e818c4e5cf823a0
+index 0000000000..2305ddfc4e
 --- /dev/null
-+++ b/package/network/services/hostapd/patches/896-ft-defer-PTK-installation-for-unassociated-AP-clients.patch
++++ b/package/network/services/hostapd/patches/928-ft-defer-PTK-installation-for-unassociated-AP-clients.patch
 @@ -0,0 +1,88 @@
 +From 72f47b0a1e8f4fd96d6965ae7ea20e3a4de84637 Mon Sep 17 00:00:00 2001
 +From: Giuseppe Piscitelli <ooonea@gmail.com>
@@ -83,7 +84,7 @@ index 0000000000000000000000000000000000000000..24d3dc58a4a524d530321c3b8e818c4e
 +
 +--- a/src/ap/wpa_auth.h
 ++++ b/src/ap/wpa_auth.h
-+@@ -419,6 +419,7 @@ struct wpa_auth_callbacks {
++@@ -421,6 +421,7 @@ struct wpa_auth_callbacks {
 + 				   const u8 *eapol, size_t eapol_len);
 + #ifdef CONFIG_IEEE80211R_AP
 + 	struct wpa_state_machine * (*add_sta)(void *ctx, const u8 *sta_addr);
@@ -93,7 +94,7 @@ index 0000000000000000000000000000000000000000..24d3dc58a4a524d530321c3b8e818c4e
 + 			struct vlan_description *vlan);
 +--- a/src/ap/wpa_auth_ft.c
 ++++ b/src/ap/wpa_auth_ft.c
-+@@ -2869,7 +2869,7 @@ static inline int wpa_auth_add_sta_ft(st
++@@ -2872,7 +2872,7 @@ static inline int wpa_auth_add_sta_ft(st
 + 				      const u8 *addr)
 + {
 + 	if (!wpa_auth->cb->add_sta_ft)
@@ -102,7 +103,7 @@ index 0000000000000000000000000000000000000000..24d3dc58a4a524d530321c3b8e818c4e
 + 	return wpa_auth->cb->add_sta_ft(wpa_auth->cb_ctx, addr);
 + }
 + 
-+@@ -2896,15 +2896,8 @@ void wpa_ft_install_ptk(struct wpa_state
++@@ -2899,15 +2899,8 @@ void wpa_ft_install_ptk(struct wpa_state
 + 		return;
 + 	}
 + 
@@ -122,7 +123,7 @@ index 0000000000000000000000000000000000000000..24d3dc58a4a524d530321c3b8e818c4e
 + 		return;
 +--- a/src/ap/wpa_auth_glue.c
 ++++ b/src/ap/wpa_auth_glue.c
-+@@ -1335,9 +1335,15 @@ static int hostapd_wpa_auth_add_sta_ft(v
++@@ -1426,9 +1426,15 @@ static int hostapd_wpa_auth_add_sta_ft(v
 + 		 * previous association. */
 + 		wpa_printf(MSG_DEBUG,
 + 			   "FT: Remove and re-add driver STA entry after successful FT authentication");
@@ -139,6 +140,3 @@ index 0000000000000000000000000000000000000000..24d3dc58a4a524d530321c3b8e818c4e
 + 	return 0;
 + }
 + 
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From e0c82ea4b32bdb385fdc9047f8d4858626256bf6 Mon Sep 17 00:00:00 2001
+From b15a2d921d4b813a1bc12e923ba188db064b4c7f Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 29 Oct 2026 15:00:00 -0500
 Subject: [PATCH] mac80211: ath11k: add the measured noise floor, not -95, to a
@@ -26,21 +26,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/111-wifi-ath11k-add-the-measured-noise-floor-to-a-received-signal.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 13afab0f5a..89c6e626dd 100644
+index 8f267ec551..d63c6d9332 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=21
-+PKG_RELEASE:=22
+-PKG_RELEASE:=28
++PKG_RELEASE:=29
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/111-wifi-ath11k-add-the-measured-noise-floor-to-a-received-signal.patch b/package/kernel/mac80211/patches/ath11k/111-wifi-ath11k-add-the-measured-noise-floor-to-a-received-signal.patch
 new file mode 100644
-index 0000000000..f8b518c125
+index 0000000000..48c3c243e3
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/111-wifi-ath11k-add-the-measured-noise-floor-to-a-received-signal.patch
 @@ -0,0 +1,285 @@
@@ -83,7 +83,7 @@ index 0000000000..f8b518c125
 +---
 +--- a/drivers/net/wireless/ath/ath11k/core.h
 ++++ b/drivers/net/wireless/ath/ath11k/core.h
-+@@ -720,6 +720,14 @@
++@@ -715,6 +715,14 @@ struct ath11k {
 + 	/* valid during scan; needed for mgmt rx during scan */
 + 	struct ieee80211_channel *scan_channel;
 + 
@@ -98,7 +98,7 @@ index 0000000000..f8b518c125
 + 	u8 cfg_tx_chainmask;
 + 	u8 cfg_rx_chainmask;
 + 	u8 num_rx_chains;
-+@@ -1375,6 +1383,23 @@
++@@ -1369,6 +1377,23 @@ static inline const char *ath11k_bus_str
 + 	return "unknown";
 + }
 + 
@@ -124,7 +124,7 @@ index 0000000000..f8b518c125
 + #endif /* _CORE_H_ */
 +--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-+@@ -5071,7 +5071,7 @@
++@@ -5063,7 +5063,7 @@ static void ath11k_update_radiotap(struc
 + 	u8 *ptr = NULL;
 + 
 + 	rxs->flag |= RX_FLAG_MACTIME_START;
@@ -135,7 +135,7 @@ index 0000000000..f8b518c125
 + 		rxs->nss = ppduinfo->nss;
 +--- a/drivers/net/wireless/ath/ath11k/dp_tx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
-+@@ -358,7 +358,7 @@
++@@ -358,7 +358,7 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
 + 
 + 			if (!test_bit(WMI_TLV_SERVICE_HW_DB2DBM_CONVERSION_SUPPORT,
 + 				      ab->wmi_ab.svc_map))
@@ -144,7 +144,7 @@ index 0000000000..f8b518c125
 + 
 + 			info->status.flags |=
 + 				IEEE80211_TX_STATUS_ACK_SIGNAL_VALID;
-+@@ -593,7 +593,7 @@
++@@ -593,7 +593,7 @@ static void ath11k_dp_tx_complete_msdu(s
 + 
 + 		if (!test_bit(WMI_TLV_SERVICE_HW_DB2DBM_CONVERSION_SUPPORT,
 + 			      ab->wmi_ab.svc_map))
@@ -155,7 +155,7 @@ index 0000000000..f8b518c125
 + 	}
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -7493,6 +7493,20 @@
++@@ -7493,6 +7493,20 @@ static int ath11k_mac_op_ampdu_action(st
 + 	return ret;
 + }
 + 
@@ -176,7 +176,7 @@ index 0000000000..f8b518c125
 + static int ath11k_mac_op_add_chanctx(struct ieee80211_hw *hw,
 + 				     struct ieee80211_chanctx_conf *ctx)
 + {
-+@@ -7510,6 +7524,7 @@
++@@ -7510,6 +7524,7 @@ static int ath11k_mac_op_add_chanctx(str
 + 	 * Rx PPDU desc information.
 + 	 */
 + 	ar->rx_channel = ctx->def.chan;
@@ -184,7 +184,7 @@ index 0000000000..f8b518c125
 + 	spin_unlock_bh(&ar->data_lock);
 + 
 + 	mutex_unlock(&ar->conf_mutex);
-+@@ -7534,6 +7549,7 @@
++@@ -7534,6 +7549,7 @@ static void ath11k_mac_op_remove_chanctx
 + 	 * rx_channel with the channel of that remaining channel context.
 + 	 */
 + 	ar->rx_channel = NULL;
@@ -192,7 +192,7 @@ index 0000000000..f8b518c125
 + 	spin_unlock_bh(&ar->data_lock);
 + 
 + 	mutex_unlock(&ar->conf_mutex);
-+@@ -7775,6 +7791,7 @@
++@@ -7775,6 +7791,7 @@ ath11k_mac_update_vif_chan(struct ath11k
 + 	if (n_vifs) {
 + 		spin_lock_bh(&ar->data_lock);
 + 		ar->rx_channel = vifs[0].new_ctx->def.chan;
@@ -200,7 +200,7 @@ index 0000000000..f8b518c125
 + 		spin_unlock_bh(&ar->data_lock);
 + 	}
 + 
-+@@ -9369,44 +9386,71 @@
++@@ -9352,44 +9369,71 @@ ath11k_mac_update_bss_chan_survey(struct
 + 		ath11k_warn(ar->ab, "bss channel survey timed out\n");
 + }
 + 
@@ -290,7 +290,7 @@ index 0000000000..f8b518c125
 + }
 + 
 + static int ath11k_mac_op_get_survey(struct ieee80211_hw *hw, int idx,
-+@@ -9534,6 +9578,10 @@
++@@ -9517,6 +9561,10 @@ static void ath11k_mac_op_sta_statistics
 + 		ath11k_mac_put_chain_rssi(sinfo, arsta, "fw stats", true);
 + 	}
 + 
@@ -301,7 +301,7 @@ index 0000000000..f8b518c125
 + 	signal = arsta->rssi_comb;
 + 	if (!signal &&
 + 	    arsta->arvif->vdev_type == WMI_VDEV_TYPE_STA &&
-+@@ -9548,14 +9596,14 @@
++@@ -9531,14 +9579,14 @@ static void ath11k_mac_op_sta_statistics
 + 		   db2dbm, arsta->rssi_comb, arsta->rssi_beacon);
 + 
 + 	if (signal) {
@@ -320,7 +320,7 @@ index 0000000000..f8b518c125
 + }
 +--- a/drivers/net/wireless/ath/ath11k/wmi.c
 ++++ b/drivers/net/wireless/ath/ath11k/wmi.c
-+@@ -7668,7 +7668,7 @@
++@@ -7686,7 +7686,7 @@ static void ath11k_mgmt_rx_event(struct
 + 		status->freq = ieee80211_channel_to_frequency(rx_ev.channel,
 + 							      status->band);
 + 
@@ -329,6 +329,3 @@ index 0000000000..f8b518c125
 + 	status->rate_idx = ath11k_mac_bitrate_to_idx(sband, rx_ev.rate / 100);
 + 
 + 	hdr = (struct ieee80211_hdr *)skb->data;
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 108fba3634de5f41e2e89a4b99537e682f55e630 Mon Sep 17 00:00:00 2001
+From d5ae91d394796344508e772c4cff119f8e6add99 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 13:24:30 -0600
 Subject: [PATCH] hostapd: restart wpad when a daemon package is installed
@@ -43,15 +43,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 43 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 1871dc85c7..261be19335 100644
+index d6e5b17db5..5bcec84421 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=14
-+PKG_RELEASE:=15
+-PKG_RELEASE:=18
++PKG_RELEASE:=19
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
@@ -104,6 +104,3 @@ index 1871dc85c7..261be19335 100644
  ifeq ($(BUILD_VARIANT),$(WPA_CLI_VARIANT))
    define Package/wpa-cli/install
  	$(INSTALL_DIR) $(1)/usr/sbin
--- 
-2.43.0
-

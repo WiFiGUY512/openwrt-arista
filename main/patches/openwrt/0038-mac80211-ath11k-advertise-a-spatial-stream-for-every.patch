@@ -1,4 +1,4 @@
-From 2436c88c3b360bca195aca7a4606b71e1c085dae Mon Sep 17 00:00:00 2001
+From 08a42792d9b1db94112466ac9ae4f92450e0f205 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 28 Oct 2026 13:35:00 -0500
 Subject: [PATCH] mac80211: ath11k: advertise a spatial stream for every chain
@@ -21,21 +21,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/109-wifi-ath11k-advertise-a-spatial-stream-for-every-chain.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 4141d37301..a14061a91a 100644
+index ba14dee5d2..3866d3fb31 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=19
-+PKG_RELEASE:=20
+-PKG_RELEASE:=26
++PKG_RELEASE:=27
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/109-wifi-ath11k-advertise-a-spatial-stream-for-every-chain.patch b/package/kernel/mac80211/patches/ath11k/109-wifi-ath11k-advertise-a-spatial-stream-for-every-chain.patch
 new file mode 100644
-index 0000000000..25960c452c
+index 0000000000..8e7203cc26
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/109-wifi-ath11k-advertise-a-spatial-stream-for-every-chain.patch
 @@ -0,0 +1,136 @@
@@ -68,7 +68,7 @@ index 0000000000..25960c452c
 +---
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -5538,7 +5538,7 @@
++@@ -5538,7 +5538,7 @@ exit:
 + }
 + 
 + static struct ieee80211_sta_ht_cap
@@ -77,7 +77,7 @@ index 0000000000..25960c452c
 + {
 + 	int i;
 + 	struct ieee80211_sta_ht_cap ht_cap = {};
-+@@ -5593,10 +5593,9 @@
++@@ -5593,10 +5593,9 @@ ath11k_create_ht_cap(struct ath11k *ar,
 + 	if (ar_vht_cap & WMI_VHT_CAP_MAX_MPDU_LEN_MASK)
 + 		ht_cap.cap |= IEEE80211_HT_CAP_MAX_AMSDU;
 + 
@@ -91,7 +91,7 @@ index 0000000000..25960c452c
 + 
 + 	ht_cap.mcs.tx_params |= IEEE80211_HT_MCS_TX_DEFINED;
 + 
-+@@ -5705,8 +5704,7 @@
++@@ -5705,8 +5704,7 @@ static void ath11k_set_vht_txbf_cap(stru
 + }
 + 
 + static struct ieee80211_sta_vht_cap
@@ -101,7 +101,7 @@ index 0000000000..25960c452c
 + {
 + 	struct ieee80211_sta_vht_cap vht_cap = {};
 + 	u16 txmcs_map, rxmcs_map;
-+@@ -5724,18 +5722,18 @@
++@@ -5724,18 +5722,18 @@ ath11k_create_vht_cap(struct ath11k *ar,
 + 	rxmcs_map = 0;
 + 	txmcs_map = 0;
 + 	for (i = 0; i < 8; i++) {
@@ -123,7 +123,7 @@ index 0000000000..25960c452c
 + 		vht_cap.cap &= ~IEEE80211_VHT_CAP_TXSTBC;
 + 
 + 	vht_cap.vht_mcs.rx_mcs_map = cpu_to_le16(rxmcs_map);
-+@@ -5749,20 +5747,14 @@
++@@ -5749,20 +5747,14 @@ static void ath11k_mac_setup_ht_vht_cap(
 + 					u32 *ht_cap_info)
 + {
 + 	struct ieee80211_supported_band *band;
@@ -145,7 +145,7 @@ index 0000000000..25960c452c
 + 	}
 + 
 + 	/* A 6 GHz capable radio may cover 5 GHz as well, as a QCN9074 does:
-+@@ -5775,10 +5767,8 @@
++@@ -5775,10 +5767,8 @@ static void ath11k_mac_setup_ht_vht_cap(
 + 		ht_cap = cap->band[NL80211_BAND_5GHZ].ht_cap_info;
 + 		if (ht_cap_info)
 + 			*ht_cap_info = ht_cap;
@@ -158,7 +158,7 @@ index 0000000000..25960c452c
 + 	}
 + }
 + 
-+@@ -5931,14 +5921,12 @@
++@@ -5931,14 +5921,12 @@ static void ath11k_mac_set_hemcsmap(stru
 + 	rxmcs_map = 0;
 + 	txmcs_map = 0;
 + 	for (i = 0; i < 8; i++) {
@@ -175,6 +175,3 @@ index 0000000000..25960c452c
 + 			rxmcs_map |= IEEE80211_HE_MCS_SUPPORT_0_11 << (i * 2);
 + 		else
 + 			rxmcs_map |= IEEE80211_HE_MCS_NOT_SUPPORTED << (i * 2);
--- 
-2.43.0
-

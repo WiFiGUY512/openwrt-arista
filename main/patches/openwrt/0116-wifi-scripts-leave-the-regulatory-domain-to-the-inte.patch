@@ -1,8 +1,8 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 891b19500bec90c9f441271df4d0808cf157aa33 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 12 Nov 2026 07:47:46 -0600
-Subject: [PATCH 116/118] wifi-scripts: leave the regulatory domain to the
- interface check
+Subject: [PATCH] wifi-scripts: leave the regulatory domain to the interface
+ check
 
 The check for a radio with no enabled interface covers the rest:
 netifd attaches no interface to a disabled radio, so a disabled radio
@@ -22,20 +22,20 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  3 files changed, 8 insertions(+), 13 deletions(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index e6ff2048259..c844bd35cf4 100644
+index c844bd35cf..577c1d5493 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=14
-+PKG_RELEASE:=15
+-PKG_RELEASE:=15
++PKG_RELEASE:=16
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh b/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
-index 164b3635c69..8c590f6d339 100755
+index 281e5ea9a4..4597f90945 100755
 --- a/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
 +++ b/package/network/config/wifi-scripts/files-ucode/lib/netifd/wireless/mac80211.sh
 @@ -70,14 +70,10 @@ function setup_phy(phy, config, data, in_use) {
@@ -58,7 +58,7 @@ index 164b3635c69..8c590f6d339 100755
  		system(`iw reg set ${config.country_code}`);
  	}
 diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
-index e4f3acef7cc..94587461e2a 100644
+index af368220c3..c81854adc5 100644
 --- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 +++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 @@ -103,10 +103,9 @@ function device_log_append(config) {
@@ -75,6 +75,3 @@ index e4f3acef7cc..94587461e2a 100644
  			continue;
  		config.country_code = radio.config.country;
  	}
--- 
-2.43.0
-

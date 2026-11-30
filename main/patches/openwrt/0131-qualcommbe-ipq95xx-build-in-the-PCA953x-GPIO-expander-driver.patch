@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 97e2a7123154d168909b38a327eaf832888a3094 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 12 Nov 2026 00:20:00 -0600
 Subject: [PATCH] qualcommbe: ipq95xx: build in the PCA953x GPIO expander
@@ -21,7 +21,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 2 insertions(+)
 
 diff --git a/target/linux/qualcommbe/ipq95xx/config-default b/target/linux/qualcommbe/ipq95xx/config-default
-index f2196be..8432f26 100644
+index f2196be3ca..8432f26625 100644
 --- a/target/linux/qualcommbe/ipq95xx/config-default
 +++ b/target/linux/qualcommbe/ipq95xx/config-default
 @@ -2,6 +2,8 @@ CONFIG_AQUANTIA_PHY=y
@@ -33,6 +33,3 @@ index f2196be..8432f26 100644
  CONFIG_GRO_CELLS=y
  CONFIG_INTERCONNECT_QCOM=y
  # CONFIG_INTERCONNECT_QCOM_MSM8909 is not set
--- 
-2.43.0
-

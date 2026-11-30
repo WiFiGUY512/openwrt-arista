@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 3c18aeb4b4d30f2d6f54094d1d70989fc8a3eca0 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 16:50:46 -0600
 Subject: [PATCH] ipq40xx: o-105: Qualcomm's firmware for both radios
@@ -19,7 +19,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/target/linux/ipq40xx/image/generic.mk b/target/linux/ipq40xx/image/generic.mk
-index e4f848a771..c36099e3d9 100644
+index df044a69b9..3eabeb34ee 100644
 --- a/target/linux/ipq40xx/image/generic.mk
 +++ b/target/linux/ipq40xx/image/generic.mk
 @@ -170,7 +170,8 @@ define Device/arista_o-105
@@ -32,6 +32,3 @@ index e4f848a771..c36099e3d9 100644
  endef
  TARGET_DEVICES += arista_o-105
  
--- 
-2.43.0
-

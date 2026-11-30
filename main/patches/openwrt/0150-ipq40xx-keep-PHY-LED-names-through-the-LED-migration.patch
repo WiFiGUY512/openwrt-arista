@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 03131b83a04c3d6b81f807238e442801b727ad81 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 23 Nov 2026 13:40:00 -0600
 Subject: [PATCH] ipq40xx: keep PHY LED names through the LED migration
@@ -24,7 +24,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  1 file changed, 1 insertion(+), 1 deletion(-)
 
 diff --git a/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration b/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration
-index a8e3cfb..770fa55 100644
+index a8e3cfb865..770fa556c2 100644
 --- a/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration
 +++ b/target/linux/ipq40xx/base-files/etc/uci-defaults/04_led_migration
 @@ -21,7 +21,7 @@ netgear,wac510)
@@ -36,6 +36,3 @@ index a8e3cfb..770fa55 100644
  
  migrations_apply system
  
--- 
-2.43.0
-

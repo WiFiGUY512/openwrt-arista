@@ -1,4 +1,4 @@
-From 64fdfcf86e1f34fbf5ae2814e8041ccfdbb297cf Mon Sep 17 00:00:00 2001
+From 3ddb6bc6fef2d38374100b0b98ffd064369e474b Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:34:49 -0500
 Subject: [PATCH] hostapd: keep the channel of a forced ubus channel switch on
@@ -22,23 +22,23 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 5246248abf..ce8ceb25b8 100644
+index 827f6c2ca0..45be25fee3 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=6
-+PKG_RELEASE:=7
+-PKG_RELEASE:=10
++PKG_RELEASE:=11
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
 diff --git a/package/network/services/hostapd/src/src/ap/ubus.c b/package/network/services/hostapd/src/src/ap/ubus.c
-index c33f57ca7c..0fc1c6d8e7 100644
+index 3e344fb26a..f0f3852b57 100644
 --- a/package/network/services/hostapd/src/src/ap/ubus.c
 +++ b/package/network/services/hostapd/src/src/ap/ubus.c
-@@ -1125,6 +1125,9 @@ static void switch_chan_fallback_cb(void *eloop_data, void *user_ctx)
+@@ -1334,6 +1334,9 @@ static void switch_chan_fallback_cb(void *eloop_data, void *user_ctx)
  	struct hostapd_iface *iface = eloop_data;
  	struct hostapd_freq_params *freq_params = user_ctx;
  
@@ -48,6 +48,3 @@ index c33f57ca7c..0fc1c6d8e7 100644
  	hostapd_switch_channel_fallback(iface, freq_params);
  }
  
--- 
-2.43.0
-

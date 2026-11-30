@@ -1,4 +1,4 @@
-From f2d3b53d6e2ee51c252c8872c8b2e10868f931fc Mon Sep 17 00:00:00 2001
+From 41797de4b70cbdc49e6d94206caec6200795b9d5 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 19:50:00 -0600
 Subject: [PATCH] netifd: set up again a device that the kernel deleted
@@ -161,6 +161,3 @@ index 0000000000..ab2f009cac
 +-- 
 +2.52.0.windows.1
 +
--- 
-2.43.0
-

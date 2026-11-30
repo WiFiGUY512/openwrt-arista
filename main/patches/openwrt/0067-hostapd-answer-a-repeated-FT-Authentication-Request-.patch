@@ -1,4 +1,4 @@
-From bb5a5fd82966fed7d4fbb071d167ba064ac2f40e Mon Sep 17 00:00:00 2001
+From ff073395fbd9bac39088983b6b90c5576a421151 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 11:31:17 -0600
 Subject: [PATCH] hostapd: answer a repeated FT Authentication Request with the
@@ -28,21 +28,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100755 package/network/services/hostapd/patches/075-FT-answer-a-repeated-FT-Authentication-Request-with-the-same-response.patch
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index b54dfa99b8..827f6c2ca0 100644
+index 0819538c1c..1871dc85c7 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=9
-+PKG_RELEASE:=10
+-PKG_RELEASE:=13
++PKG_RELEASE:=14
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
 diff --git a/package/network/services/hostapd/patches/075-FT-answer-a-repeated-FT-Authentication-Request-with-the-same-response.patch b/package/network/services/hostapd/patches/075-FT-answer-a-repeated-FT-Authentication-Request-with-the-same-response.patch
 new file mode 100755
-index 0000000000..b4d7685ee7
+index 0000000000..95b7f12196
 --- /dev/null
 +++ b/package/network/services/hostapd/patches/075-FT-answer-a-repeated-FT-Authentication-Request-with-the-same-response.patch
 @@ -0,0 +1,161 @@
@@ -84,7 +84,7 @@ index 0000000000..b4d7685ee7
 +---
 +--- a/src/ap/wpa_auth.c
 ++++ b/src/ap/wpa_auth.c
-+@@ -1202,6 +1202,7 @@ static void wpa_free_sta_sm(struct wpa_state_machine *sm)
++@@ -1202,6 +1202,7 @@ static void wpa_free_sta_sm(struct wpa_s
 + #ifdef CONFIG_IEEE80211R_AP
 + 	os_free(sm->assoc_resp_ftie);
 + 	wpabuf_free(sm->ft_pending_req_ies);
@@ -92,7 +92,7 @@ index 0000000000..b4d7685ee7
 + #endif /* CONFIG_IEEE80211R_AP */
 + 	os_free(sm->last_rx_eapol_key);
 + 	os_free(sm->wpa_ie);
-+@@ -2481,6 +2482,14 @@ int wpa_auth_sm_event(struct wpa_state_machine *sm, enum wpa_event event)
++@@ -2481,6 +2482,14 @@ int wpa_auth_sm_event(struct wpa_state_m
 + 	wpa_auth_vlogger(sm->wpa_auth, wpa_auth_get_spa(sm), LOGGER_DEBUG,
 + 			 "event %d notification", event);
 + 
@@ -139,7 +139,7 @@ index 0000000000..b4d7685ee7
 + void wpa_ft_process_auth(struct wpa_state_machine *sm,
 + 			 u16 auth_transaction, const u8 *ies, size_t ies_len,
 + 			 void (*cb)(void *ctx, const u8 *dst,
-+@@ -3450,6 +3473,26 @@ void wpa_ft_process_auth(struct wpa_state_machine *sm,
++@@ -3450,6 +3473,26 @@ void wpa_ft_process_auth(struct wpa_stat
 + 	sm->ft_pending_cb_ctx = ctx;
 + 	sm->ft_pending_auth_transaction = auth_transaction;
 + 	sm->ft_pending_pull_left_retries = sm->wpa_auth->conf.rkh_pull_retries;
@@ -166,7 +166,7 @@ index 0000000000..b4d7685ee7
 + 	res = wpa_ft_process_auth_req(sm, ies, ies_len, &resp_ies,
 + 				      &resp_ies_len);
 + 	if (res < 0) {
-+@@ -3457,6 +3500,7 @@ void wpa_ft_process_auth(struct wpa_state_machine *sm,
++@@ -3457,6 +3500,7 @@ void wpa_ft_process_auth(struct wpa_stat
 + 		return;
 + 	}
 + 	status = res;
@@ -174,7 +174,7 @@ index 0000000000..b4d7685ee7
 + 
 + 	wpa_printf(MSG_DEBUG, "FT: FT authentication response: dst=" MACSTR
 + 		   " auth_transaction=%d status=%u (%s)",
-+@@ -4315,9 +4359,12 @@ static void ft_finish_pull(struct wpa_state_machine *sm)
++@@ -4315,9 +4359,12 @@ static void ft_finish_pull(struct wpa_st
 + 			   "FT: Callback postponed until response is available");
 + 		return;
 + 	}
@@ -199,7 +199,7 @@ index 0000000000..b4d7685ee7
 + 	u8 ft_pending_pull_nonce[FT_RRB_NONCE_LEN];
 + 	u8 ft_pending_auth_transaction;
 + 	u8 ft_pending_current_ap[ETH_ALEN];
-+@@ -353,6 +355,7 @@ void wpa_auth_ft_store_keys(struct wpa_state_machine *sm, const u8 *pmk_r0,
++@@ -353,6 +355,7 @@ void wpa_auth_ft_store_keys(struct wpa_s
 + struct wpa_ft_pmk_cache * wpa_ft_pmk_cache_init(void);
 + void wpa_ft_pmk_cache_deinit(struct wpa_ft_pmk_cache *cache);
 + void wpa_ft_install_ptk(struct wpa_state_machine *sm, int retry);
@@ -207,6 +207,3 @@ index 0000000000..b4d7685ee7
 + int wpa_ft_store_pmk_fils(struct wpa_state_machine *sm, const u8 *pmk_r0,
 + 			  const u8 *pmk_r0_name);
 + #endif /* CONFIG_IEEE80211R_AP */
--- 
-2.43.0
-

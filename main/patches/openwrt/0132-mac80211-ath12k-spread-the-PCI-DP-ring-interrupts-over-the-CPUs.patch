@@ -1,4 +1,4 @@
-From 4c740f0fd16e0c683efebab194ca544f4eb0182b Mon Sep 17 00:00:00 2001
+From 64f9c02896e9c2223b6521d90a8d790106b9e21d Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 14 Nov 2026 00:45:00 -0600
 Subject: [PATCH] mac80211: ath12k: spread the PCI DP ring interrupts over the
@@ -26,21 +26,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath12k/981-wifi-ath12k-spread-the-PCI-DP-ring-interrupts-over-the-CPUs.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index dc7d96a1e27..634c362afb2 100644
+index b4223ee953..cc6201717b 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=41
-+PKG_RELEASE:=42
+-PKG_RELEASE:=47
++PKG_RELEASE:=48
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath12k/981-wifi-ath12k-spread-the-PCI-DP-ring-interrupts-over-the-CPUs.patch b/package/kernel/mac80211/patches/ath12k/981-wifi-ath12k-spread-the-PCI-DP-ring-interrupts-over-the-CPUs.patch
 new file mode 100644
-index 00000000000..3ca3b0718ae
+index 0000000000..3ca3b0718a
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath12k/981-wifi-ath12k-spread-the-PCI-DP-ring-interrupts-over-the-CPUs.patch
 @@ -0,0 +1,85 @@
@@ -129,6 +129,3 @@ index 00000000000..3ca3b0718ae
 + 		}
 + 		ath12k_pci_ext_grp_disable(irq_grp);
 + 	}
--- 
-2.43.0
-

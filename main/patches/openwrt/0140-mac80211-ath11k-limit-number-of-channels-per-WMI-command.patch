@@ -1,4 +1,4 @@
-From 4d95b42fe8ebffe154832c544c482730c66c1c63 Mon Sep 17 00:00:00 2001
+From be72047a42cd256f89722dd5eb6a047b2edf0596 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 10:11:23 -0600
 Subject: [PATCH] mac80211: ath11k: limit number of channels per WMI command
@@ -35,15 +35,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/989-wifi-ath11k-limit-number-of-channels-per-WMI-command.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 9327fcaa9e..cd5fd77771 100644
+index f2cdd960fd..73958beaeb 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=43
-+PKG_RELEASE:=44
+-PKG_RELEASE:=49
++PKG_RELEASE:=50
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
@@ -125,6 +125,3 @@ index 0000000000..fd6af48752
 + #define MAX_WMI_UTF_LEN 252
 + #define WMI_BA_MODE_BUFFER_SIZE_256  3
 + /*
--- 
-2.43.0
-

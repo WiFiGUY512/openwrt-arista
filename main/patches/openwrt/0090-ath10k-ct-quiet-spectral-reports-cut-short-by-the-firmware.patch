@@ -1,4 +1,4 @@
-From 77f01ab95ffd00717f137ad2374ed13fa9f198bd Mon Sep 17 00:00:00 2001
+From c46ef39c1c52bdd3fa6af2a350666bed8ad9da47 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Thu, 5 Nov 2026 09:49:08 -0600
 Subject: [PATCH] ath10k-ct: quiet spectral reports cut short by the firmware
@@ -80,6 +80,3 @@ index 0000000000..43f4b4b199
 + 			return;
 + 		}
 + 
--- 
-2.43.0
-

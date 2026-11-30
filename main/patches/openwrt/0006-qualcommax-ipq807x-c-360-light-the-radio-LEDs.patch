@@ -1,4 +1,4 @@
-From ea162603ce8c1af00a7543d06a5b4695b38cac9f Mon Sep 17 00:00:00 2001
+From 16fa737d75b6ffaf486cd27b8324eca4d4dc3df5 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 18 Oct 2026 08:54:36 -0500
 Subject: [PATCH] qualcommax: ipq807x: c-360: light the radio LEDs
@@ -56,6 +56,3 @@ index 0000000000..66f33cbdc6
 +esac
 +
 +echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
--- 
-2.43.0
-

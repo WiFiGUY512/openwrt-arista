@@ -1,4 +1,4 @@
-From db70d7f0d57c9dc0098926e0453f1ec7ab2bddc7 Mon Sep 17 00:00:00 2001
+From ee5d8461c81beca6c960f2b853c0fe1d84d386d9 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 30 Oct 2026 17:03:01 -0500
 Subject: [PATCH] wifi-scripts: forbid spatial reuse when BSS colour is
@@ -33,20 +33,20 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  3 files changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/package/network/config/wifi-scripts/Makefile b/package/network/config/wifi-scripts/Makefile
-index da7cfa6f88..4a6aa2ff13 100644
+index 4a6aa2ff13..0ed9070489 100644
 --- a/package/network/config/wifi-scripts/Makefile
 +++ b/package/network/config/wifi-scripts/Makefile
 @@ -9,7 +9,7 @@ include $(TOPDIR)/rules.mk
  
  PKG_NAME:=wifi-scripts
  PKG_VERSION:=1.0
--PKG_RELEASE:=7
-+PKG_RELEASE:=8
+-PKG_RELEASE:=8
++PKG_RELEASE:=9
  PKG_LICENSE:=GPL-2.0
  
  PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
 diff --git a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
-index 90b0cd2fd0..dd5e4d3407 100644
+index 243c1b4a9a..6f108c621c 100644
 --- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 +++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/hostapd.uc
 @@ -458,6 +458,14 @@ function device_htmode_append(config) {
@@ -80,6 +80,3 @@ index 7910959344..57c65e471f 100755
  		fi
  
  
--- 
-2.43.0
-

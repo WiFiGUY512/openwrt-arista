@@ -1,4 +1,4 @@
-From 947aa67a4ae13bda37571ab05ea54f40608b80ea Mon Sep 17 00:00:00 2001
+From 9b062fd5c1509be3b6c40c37abb35f05de9b8133 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 29 Nov 2026 19:49:41 -0600
 Subject: [PATCH] hostapd: carry three fixes from the hostap list (B30, B136,
@@ -24,32 +24,32 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/network/services/hostapd/Makefile     |   2 +-
- ...nsolicited-broadcast-Probe-Responses.patch | 119 ++++++++++++++++++
- ...socket-only-for-a-BSS-that-has-VLANs.patch |  48 +++++++
- ...tory-without-permission-to-remove-it.patch |  91 ++++++++++++++
+ ...dden-SSID-in-unsolicited-broadcast-P.patch | 119 ++++++++++++++++++
+ ...nk-event-socket-only-for-a-BSS-that-.patch |  48 +++++++
+ ...interface-directory-without-permissi.patch |  91 ++++++++++++++
  4 files changed, 259 insertions(+), 1 deletion(-)
- create mode 100644 package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch
- create mode 100644 package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch
- create mode 100644 package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch
+ create mode 100644 package/network/services/hostapd/patches/929-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-P.patch
+ create mode 100644 package/network/services/hostapd/patches/931-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-.patch
+ create mode 100644 package/network/services/hostapd/patches/932-Leave-a-control-interface-directory-without-permissi.patch
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 5bcec84421..0482b2578a 100644
+index 3866502495..caa39e8b82 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=19
-+PKG_RELEASE:=20
+-PKG_RELEASE:=22
++PKG_RELEASE:=23
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
-diff --git a/package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch b/package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch
+diff --git a/package/network/services/hostapd/patches/929-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-P.patch b/package/network/services/hostapd/patches/929-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-P.patch
 new file mode 100644
 index 0000000000..f5e3d6e086
 --- /dev/null
-+++ b/package/network/services/hostapd/patches/890-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-Probe-Responses.patch
++++ b/package/network/services/hostapd/patches/929-Do-not-show-a-hidden-SSID-in-unsolicited-broadcast-P.patch
 @@ -0,0 +1,119 @@
 +From 576b4a777e91037983363b9a0d0e219c2f488cb4 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
@@ -170,11 +170,11 @@ index 0000000000..f5e3d6e086
 + 
 + 	/* Supported rates */
 + 	pos = hostapd_eid_supp_rates(hapd, pos);
-diff --git a/package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch b/package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch
+diff --git a/package/network/services/hostapd/patches/931-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-.patch b/package/network/services/hostapd/patches/931-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-.patch
 new file mode 100644
 index 0000000000..dfd05ec79b
 --- /dev/null
-+++ b/package/network/services/hostapd/patches/892-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-has-VLANs.patch
++++ b/package/network/services/hostapd/patches/931-VLAN-Open-the-link-event-socket-only-for-a-BSS-that-.patch
 @@ -0,0 +1,48 @@
 +From 8c2c545a846433e06463a6b57a031f62d89ea924 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
@@ -224,11 +224,11 @@ index 0000000000..dfd05ec79b
 + #endif /* CONFIG_FULL_DYNAMIC_VLAN */
 + 
 + 	if ((hapd->conf->ssid.dynamic_vlan != DYNAMIC_VLAN_DISABLED ||
-diff --git a/package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch b/package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch
+diff --git a/package/network/services/hostapd/patches/932-Leave-a-control-interface-directory-without-permissi.patch b/package/network/services/hostapd/patches/932-Leave-a-control-interface-directory-without-permissi.patch
 new file mode 100644
 index 0000000000..eecff56878
 --- /dev/null
-+++ b/package/network/services/hostapd/patches/893-Leave-a-control-interface-directory-without-permission-to-remove-it.patch
++++ b/package/network/services/hostapd/patches/932-Leave-a-control-interface-directory-without-permissi.patch
 @@ -0,0 +1,91 @@
 +From 3f5ffaa3c07d5b18a54722a986e6f7eb0a7bf9f4 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
@@ -321,6 +321,3 @@ index 0000000000..eecff56878
 + 			} else {
 + 				wpa_printf(MSG_ERROR,
 + 					   "rmdir[ctrl_interface=%s]: %s",
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From 70a8860a4be3f1bf397f99eb98d8e8bfbc8be892 Mon Sep 17 00:00:00 2001
+From 5709dc892aee3c5c131457cf451b23791d4edc01 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:35:42 -0500
 Subject: [PATCH] ucode: decode SO_TIMESTAMPNS on musl
@@ -70,6 +70,3 @@ index 0000000000..53e3cc179a
 +-- 
 +2.43.0
 +
--- 
-2.43.0
-

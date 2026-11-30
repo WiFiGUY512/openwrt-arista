@@ -1,4 +1,4 @@
-From 8f2630221f84a70ae5d0939a8eabbfe389250ecd Mon Sep 17 00:00:00 2001
+From cd9e2d004b56e744dacc33de7d62f4a1354df07e Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 22:23:03 -0600
 Subject: [PATCH] qualcommax: ipq60xx: w-318: Qualcomm's public QCN9074
@@ -29,7 +29,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  delete mode 100644 target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
 
 diff --git a/target/linux/qualcommax/image/ipq60xx.mk b/target/linux/qualcommax/image/ipq60xx.mk
-index 7a3a080..82d6741 100644
+index 7a3a080700..82d6741ba1 100644
 --- a/target/linux/qualcommax/image/ipq60xx.mk
 +++ b/target/linux/qualcommax/image/ipq60xx.mk
 @@ -85,8 +85,9 @@ define Device/arista_w-318
@@ -46,7 +46,7 @@ index 7a3a080..82d6741 100644
  TARGET_DEVICES += arista_w-318
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
 deleted file mode 100644
-index 95707e8..0000000
+index 95707e8c07..0000000000
 --- a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-ath11k-vendor-firmware
 +++ /dev/null
 @@ -1,49 +0,0 @@
@@ -99,6 +99,3 @@ index 95707e8..0000000
 -	esac
 -	;;
 -esac
--- 
-2.52.0.windows.1
-

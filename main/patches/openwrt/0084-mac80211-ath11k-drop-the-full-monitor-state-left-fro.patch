@@ -1,4 +1,4 @@
-From 50b1bf91eb9e8cd468f96f358c27e9b437364075 Mon Sep 17 00:00:00 2001
+From 8a8b767bc334fc82b1e15bb52c7e99dfeefb8d2b Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 4 Nov 2026 11:43:40 -0600
 Subject: [PATCH] mac80211: ath11k: drop the full monitor state left from
@@ -28,15 +28,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/118-wifi-ath11k-drop-full-monitor-state-left-from-before-a-stop.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index ba14dee5d2..3866d3fb31 100644
+index 0d1cbfdecc..f979523b4d 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=26
-+PKG_RELEASE:=27
+-PKG_RELEASE:=33
++PKG_RELEASE:=34
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
@@ -218,6 +218,3 @@ index 0000000000..e5bba93ac0
 + 	set_bit(ATH11K_FLAG_MONITOR_STARTED, &ar->monitor_flags);
 + 
 + 	ar->num_started_vdevs++;
--- 
-2.43.0
-

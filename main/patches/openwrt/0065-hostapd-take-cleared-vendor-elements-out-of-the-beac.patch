@@ -1,4 +1,4 @@
-From af30d648bae0e792794fa75091db464f8a594b2a Mon Sep 17 00:00:00 2001
+From 90f62c3694d78d7ed19fcfea5cd88fd1e9b4bf22 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 04:30:30 -0600
 Subject: [PATCH] hostapd: take cleared vendor elements out of the beacons
@@ -23,23 +23,23 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 6 insertions(+), 2 deletions(-)
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index b46d451ffc..b54dfa99b8 100644
+index 835439bef4..0819538c1c 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=8
-+PKG_RELEASE:=9
+-PKG_RELEASE:=12
++PKG_RELEASE:=13
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
 diff --git a/package/network/services/hostapd/src/src/ap/ubus.c b/package/network/services/hostapd/src/src/ap/ubus.c
-index 89c5ed9cce..1756c7e4a7 100644
+index 7220f972ae..d721d5ca98 100644
 --- a/package/network/services/hostapd/src/src/ap/ubus.c
 +++ b/package/network/services/hostapd/src/src/ap/ubus.c
-@@ -1283,7 +1283,11 @@ hostapd_vendor_elements(struct ubus_context *ctx, struct ubus_object *obj,
+@@ -1492,7 +1492,11 @@ hostapd_vendor_elements(struct ubus_context *ctx, struct ubus_object *obj,
  	if (len == 0) {
  		wpabuf_free(bss->vendor_elements);
  		bss->vendor_elements = NULL;
@@ -52,6 +52,3 @@ index 89c5ed9cce..1756c7e4a7 100644
  	}
  
  	elems = wpabuf_alloc(len);
--- 
-2.43.0
-

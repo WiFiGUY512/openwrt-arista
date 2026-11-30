@@ -1,4 +1,4 @@
-From b1c497a0802b6ea8fab0d2c0e5fef75ccce97f7c Mon Sep 17 00:00:00 2001
+From 75b12195485029426acc4d54e039c3b09b370341 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 16 Oct 2026 11:51:59 -0500
 Subject: [PATCH] qualcommax: ipq807x: add support for Arista C-360
@@ -113,7 +113,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 target/linux/qualcommax/dts/ipq8074-c-360.dts
 
 diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x
-index 7c15a78c4f..3cf7725446 100644
+index d0a6a973a7..49b43a6259 100644
 --- a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x
 +++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x
 @@ -28,6 +28,7 @@ ubootenv_mtdinfo () {
@@ -125,7 +125,7 @@ index 7c15a78c4f..3cf7725446 100644
  edgecore,eap102|\
  zyxel,nbg7815|\
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
-index a1eb14e775..2cfa295b42 100644
+index 23d20e0b55..aec6e5372e 100644
 --- a/package/firmware/ipq-wifi/Makefile
 +++ b/package/firmware/ipq-wifi/Makefile
 @@ -32,6 +32,7 @@ ALLWIFIBOARDS:= \
@@ -133,17 +133,17 @@ index a1eb14e775..2cfa295b42 100644
  	aliyun_ap8220 \
  	arcadyan_aw1000 \
 +	arista_c-360 \
- 	askey_sbe1v1k \
- 	asus_rt-ax89x \
- 	avm_fritzbox-4050 \
-@@ -247,6 +248,7 @@ $(eval $(call generate-ipq-wifi-package,8devices_mango,8devices Mango))
+ 	aruba_ap-303 \
+ 	aruba_ap-303h \
+ 	aruba_ap-325 \
+@@ -253,6 +254,7 @@ $(eval $(call generate-ipq-wifi-package,8devices_mango,8devices Mango))
  $(eval $(call generate-ipq-wifi-package,alfa-network_ap120c-ax,ALFA Network AP120C-AX))
  $(eval $(call generate-ipq-wifi-package,aliyun_ap8220,Aliyun AP8220))
  $(eval $(call generate-ipq-wifi-package,arcadyan_aw1000,Arcadyan AW1000))
 +$(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
- $(eval $(call generate-ipq-wifi-package,askey_sbe1v1k,Askey SBE1V1K))
- $(eval $(call generate-ipq-wifi-package,asus_rt-ax89x,Asus RT-AX89X))
- $(eval $(call generate-ipq-wifi-package,avm_fritzbox-4050,AVM FRITZ!Box 4050))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303,Aruba AP-303))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303h,Aruba AP-303H))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-325,Aruba AP-325))
 diff --git a/target/linux/qualcommax/dts/ipq8074-c-360.dts b/target/linux/qualcommax/dts/ipq8074-c-360.dts
 new file mode 100644
 index 0000000000..62ee25aae2
@@ -727,7 +727,7 @@ index 0000000000..62ee25aae2
 +	nvmem-cell-names = "calibration";
 +};
 diff --git a/target/linux/qualcommax/image/ipq807x.mk b/target/linux/qualcommax/image/ipq807x.mk
-index cd959ad4e6..842b8965f1 100644
+index af879f2f2a..08ae4f7722 100644
 --- a/target/linux/qualcommax/image/ipq807x.mk
 +++ b/target/linux/qualcommax/image/ipq807x.mk
 @@ -78,6 +78,20 @@ define Device/arcadyan_aw1000
@@ -748,11 +748,11 @@ index cd959ad4e6..842b8965f1 100644
 +endef
 +TARGET_DEVICES += arista_c-360
 +
- define Device/asus_rt-ax89x
+ define Device/asus_rt-ax89x-common
  	DEVICE_VENDOR := Asus
  	DEVICE_MODEL := RT-AX89X
 diff --git a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds
-index b49c47fe27..a0ccfab94e 100644
+index d68a794291..f57ce67ac4 100644
 --- a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds
 +++ b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds
 @@ -11,6 +11,10 @@ arcadyan,aw1000)
@@ -763,11 +763,11 @@ index b49c47fe27..a0ccfab94e 100644
 +	ucidef_set_led_netdev "lan1" "LAN1" "green:lan-1" "lan1" "link"
 +	ucidef_set_led_netdev "lan2" "LAN2" "green:lan-2" "lan2" "link"
 +	;;
- asus,rt-ax89x)
+ asus,rt-ax89x-b1|\
+ asus,rt-ax89x-b2)
  	ucidef_set_led_netdev "aqr" "AQR" "white:aqr10g" "10g-copper"
- 	ucidef_set_led_netdev "sfp" "SFP" "white:sfp" "10g-sfp"
 diff --git a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network
-index de072424fe..2f9a64b261 100644
+index 95c7cff1a4..9ee452b5ba 100644
 --- a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network
 +++ b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network
 @@ -19,6 +19,9 @@ ipq807x_setup_interfaces()
@@ -777,14 +777,14 @@ index de072424fe..2f9a64b261 100644
 +	arista,c-360)
 +		ucidef_set_interface_lan "lan1 lan2" "dhcp"
 +		;;
- 	asus,rt-ax89x)
+ 	asus,rt-ax89x-b1|\
+ 	asus,rt-ax89x-b2)
  		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4 lan5 lan6 lan7 lan8 10g-sfp 10g-copper" "wan"
- 		;;
 diff --git a/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh
-index b9a25bc7b2..3294521c37 100644
+index 17e51053ed..2e1792e574 100644
 --- a/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh
-@@ -193,6 +193,10 @@ platform_do_upgrade() {
+@@ -194,6 +194,10 @@ platform_do_upgrade() {
  	zyxel,nwa210ax)
  		nand_do_upgrade "$1"
  		;;
@@ -792,9 +792,6 @@ index b9a25bc7b2..3294521c37 100644
 +		CI_UBIPART="rootfs"
 +		nand_do_upgrade "$1"
 +		;;
- 	asus,rt-ax89x)
+ 	asus,rt-ax89x-b1|\
+ 	asus,rt-ax89x-b2)
  		CI_UBIPART="UBI_DEV"
- 		CI_KERNPART="linux"
--- 
-2.43.0
-

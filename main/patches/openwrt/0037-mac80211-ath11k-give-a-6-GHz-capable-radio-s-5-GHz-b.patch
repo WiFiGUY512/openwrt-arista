@@ -1,4 +1,4 @@
-From db1ff4c54460093924dc3d2203d3284b9c95d767 Mon Sep 17 00:00:00 2001
+From adc30c55e731f514f71dba13ab53c9a94cfd768b Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 28 Oct 2026 12:05:00 -0500
 Subject: [PATCH] mac80211: ath11k: give a 6 GHz capable radio's 5 GHz band HT
@@ -22,21 +22,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/108-wifi-ath11k-give-a-6-GHz-capable-radio-s-5-GHz-band-HT-and-VHT.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 27d1dd7d26..4141d37301 100644
+index 65ed559be6..ba14dee5d2 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=18
-+PKG_RELEASE:=19
+-PKG_RELEASE:=25
++PKG_RELEASE:=26
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/108-wifi-ath11k-give-a-6-GHz-capable-radio-s-5-GHz-band-HT-and-VHT.patch b/package/kernel/mac80211/patches/ath11k/108-wifi-ath11k-give-a-6-GHz-capable-radio-s-5-GHz-band-HT-and-VHT.patch
 new file mode 100644
-index 0000000000..21a8361e3e
+index 0000000000..2117bb81da
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/108-wifi-ath11k-give-a-6-GHz-capable-radio-s-5-GHz-band-HT-and-VHT.patch
 @@ -0,0 +1,39 @@
@@ -64,7 +64,7 @@ index 0000000000..21a8361e3e
 +---
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -5765,9 +5765,12 @@
++@@ -5765,9 +5765,12 @@ static void ath11k_mac_setup_ht_vht_cap(
 + 						    rate_cap_rx_chainmask);
 + 	}
 + 
@@ -79,6 +79,3 @@ index 0000000000..21a8361e3e
 + 		band = &ar->mac.sbands[NL80211_BAND_5GHZ];
 + 		ht_cap = cap->band[NL80211_BAND_5GHZ].ht_cap_info;
 + 		if (ht_cap_info)
--- 
-2.43.0
-

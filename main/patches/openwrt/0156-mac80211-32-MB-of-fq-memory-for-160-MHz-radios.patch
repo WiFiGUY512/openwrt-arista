@@ -1,7 +1,7 @@
-From bf58c4bca54368f20add8944d6486916cb12644d Mon Sep 17 00:00:00 2001
+From 41ef56cb45a32acec9ea64281b732cab70b4f04b Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 23 Nov 2026 13:30:14 -0600
-Subject: [PATCH 156/156] mac80211: 32 MB of fq memory for 160 MHz radios
+Subject: [PATCH] mac80211: 32 MB of fq memory for 160 MHz radios
 
 B221. With 0153, a download at 6 GHz/160 MHz on a C-360's QCN9074 ran
 at 1267-1289 Mbit/s with about 140 fq drops per 20 s at the 16 MB
@@ -17,26 +17,26 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  package/kernel/mac80211/Makefile              |  2 +-
  ...2-MB-of-fq-memory-for-160-MHz-radios.patch | 59 +++++++++++++++++++
  2 files changed, 60 insertions(+), 1 deletion(-)
- create mode 100755 package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
+ create mode 100755 package/kernel/mac80211/patches/subsys/516-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 73958be..27f0506 100644
+index 3270a72e2c..b670bf0b6d 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=50
-+PKG_RELEASE:=51
+-PKG_RELEASE:=56
++PKG_RELEASE:=57
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
-diff --git a/package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch b/package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
+diff --git a/package/kernel/mac80211/patches/subsys/516-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch b/package/kernel/mac80211/patches/subsys/516-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
 new file mode 100755
-index 0000000..dd58d6b
+index 0000000000..a99189a42c
 --- /dev/null
-+++ b/package/kernel/mac80211/patches/subsys/493-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
++++ b/package/kernel/mac80211/patches/subsys/516-wifi-mac80211-32-MB-of-fq-memory-for-160-MHz-radios.patch
 @@ -0,0 +1,59 @@
 +From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
@@ -61,7 +61,7 @@ index 0000000..dd58d6b
 +---
 +--- a/net/mac80211/tx.c
 ++++ b/net/mac80211/tx.c
-+@@ -1719,6 +1719,7 @@
++@@ -1719,6 +1719,7 @@ int ieee80211_txq_setup_flows(struct iee
 + 	int i;
 + 	bool supp_vht = false;
 + 	bool supp_he = false;
@@ -69,7 +69,7 @@ index 0000000..dd58d6b
 + 	enum nl80211_band band;
 + 
 + 	ret = fq_init(fq, 4096);
-+@@ -1739,13 +1740,26 @@
++@@ -1739,13 +1740,26 @@ int ieee80211_txq_setup_flows(struct iee
 + 			continue;
 + 
 + 		supp_vht = supp_vht || sband->vht_cap.vht_supported;
@@ -97,6 +97,3 @@ index 0000000..dd58d6b
 + 
 + 	codel_params_init(&local->cparams);
 + 	local->cparams.interval = MS2TIME(100);
--- 
-2.43.0
-

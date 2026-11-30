@@ -1,4 +1,4 @@
-From 6d3943993a21e17ab90048e82ff119b8b249fdd8 Mon Sep 17 00:00:00 2001
+From e52f1251c99f6efb490f44fe2f34ca8b34c59f0e Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 10:08:15 -0500
 Subject: [PATCH] ucode: update to OpenWrt main's ucode (2026-10-28, dfc64d41)
@@ -694,6 +694,3 @@ index 53e3cc179a..0000000000
 --- 
 -2.43.0
 -
--- 
-2.43.0
-

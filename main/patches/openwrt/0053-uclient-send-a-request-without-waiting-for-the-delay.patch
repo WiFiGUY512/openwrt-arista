@@ -1,4 +1,4 @@
-From d977a0432d2a5b0698d02decf552ce96a1b394e1 Mon Sep 17 00:00:00 2001
+From 3ddc08c1f60a188b91d20c978ddd62a046a9b6f7 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 01:40:33 -0500
 Subject: [PATCH] uclient: send a request without waiting for the delayed ACK
@@ -21,7 +21,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/libs/uclient/patches/100-uclient-http-send-a-request-without-waiting-for-the-delayed-ACK.patch
 
 diff --git a/package/libs/uclient/Makefile b/package/libs/uclient/Makefile
-index 4012f07593..da1dcd29a1 100644
+index 45304e71bf..4fe7dcc358 100644
 --- a/package/libs/uclient/Makefile
 +++ b/package/libs/uclient/Makefile
 @@ -1,7 +1,7 @@
@@ -85,6 +85,3 @@ index 0000000000..c90eafa071
 +-- 
 +2.43.0
 +
--- 
-2.43.0
-

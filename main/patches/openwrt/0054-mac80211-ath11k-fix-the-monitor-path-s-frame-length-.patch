@@ -1,4 +1,4 @@
-From 8c3721f377d5147e427711c4997c61a837c384e5 Mon Sep 17 00:00:00 2001
+From 450258619a0f52f22b660b4dcd9c88b837eda163 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 31 Oct 2026 10:06:44 -0500
 Subject: [PATCH] mac80211: ath11k: fix the monitor path's frame length, FCS
@@ -37,21 +37,21 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  delete mode 100644 package/kernel/mac80211/patches/ath11k/949-wifi-ath11k-fix-monitor-rx-pktlen.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index 053348b279..49064b6d36 100644
+index 59d532cff8..f15deb20d7 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=23
-+PKG_RELEASE:=24
+-PKG_RELEASE:=30
++PKG_RELEASE:=31
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
 diff --git a/package/kernel/mac80211/patches/ath11k/113-wifi-ath11k-strip-the-right-descriptor-and-the-FCS-from-monitor-frames.patch b/package/kernel/mac80211/patches/ath11k/113-wifi-ath11k-strip-the-right-descriptor-and-the-FCS-from-monitor-frames.patch
 new file mode 100755
-index 0000000000..a7e3f721f0
+index 0000000000..c5ec5e677f
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/113-wifi-ath11k-strip-the-right-descriptor-and-the-FCS-from-monitor-frames.patch
 @@ -0,0 +1,119 @@
@@ -95,7 +95,7 @@ index 0000000000..a7e3f721f0
 +
 +--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-+@@ -4519,10 +4519,13 @@ config_refill_ring:
++@@ -4524,10 +4524,13 @@ config_refill_ring:
 + 	return 0;
 + }
 + 
@@ -112,7 +112,7 @@ index 0000000000..a7e3f721f0
 + 		*total_len -= *frag_len;
 + 	} else {
 + 		*frag_len = *total_len;
-+@@ -4670,7 +4673,8 @@ static bool ath11k_dp_rx_mon_comp_ppduid
++@@ -4675,7 +4678,8 @@ static bool ath11k_dp_rx_mon_comp_ppduid
 + 	return false;
 + }
 + 
@@ -122,7 +122,7 @@ index 0000000000..a7e3f721f0
 + 				      bool *is_frag, u32 *total_len,
 + 				      u32 *frag_len, u32 *msdu_cnt)
 + {
-+@@ -4679,11 +4683,11 @@ static void ath11k_dp_mon_get_buf_len(st
++@@ -4684,11 +4688,11 @@ static void ath11k_dp_mon_get_buf_len(st
 + 			*total_len = info->msdu_len;
 + 			*is_frag = true;
 + 		}
@@ -136,7 +136,7 @@ index 0000000000..a7e3f721f0
 + 						   frag_len);
 + 		} else {
 + 			*frag_len = info->msdu_len;
-+@@ -4821,7 +4825,7 @@ u32 ath11k_dp_rx_mon_mpdu_pop(struct ath
++@@ -4826,7 +4830,7 @@ u32 ath11k_dp_rx_mon_mpdu_pop(struct ath
 + 
 + 			rx_desc = (struct hal_rx_desc *)msdu->data;
 + 
@@ -145,7 +145,7 @@ index 0000000000..a7e3f721f0
 + 			l2_hdr_offset = ath11k_dp_rx_h_msdu_end_l3pad(ar->ab, rx_desc);
 + 
 + 			if (is_first_msdu) {
-+@@ -4850,7 +4854,8 @@ u32 ath11k_dp_rx_mon_mpdu_pop(struct ath
++@@ -4855,7 +4859,8 @@ u32 ath11k_dp_rx_mon_mpdu_pop(struct ath
 + 				pmon->mon_last_linkdesc_paddr = paddr;
 + 				is_first_msdu = false;
 + 			}
@@ -155,7 +155,7 @@ index 0000000000..a7e3f721f0
 + 						  &is_frag, &total_len,
 + 						  &frag_len, &msdu_cnt);
 + 			rx_buf_size = rx_pkt_offset + l2_hdr_offset + frag_len;
-+@@ -5453,7 +5458,7 @@ ath11k_dp_rx_full_mon_mpdu_pop(struct at
++@@ -5458,7 +5463,7 @@ ath11k_dp_rx_full_mon_mpdu_pop(struct at
 + 
 + 			rx_desc = (struct hal_rx_desc *)msdu->data;
 + 
@@ -164,7 +164,7 @@ index 0000000000..a7e3f721f0
 + 			l2_hdr_offset = ath11k_dp_rx_h_msdu_end_l3pad(ar->ab, rx_desc);
 + 
 + 			if (is_first_msdu) {
-+@@ -5466,7 +5471,8 @@ ath11k_dp_rx_full_mon_mpdu_pop(struct at
++@@ -5471,7 +5476,8 @@ ath11k_dp_rx_full_mon_mpdu_pop(struct at
 + 				is_first_msdu = false;
 + 			}
 + 
@@ -176,7 +176,7 @@ index 0000000000..a7e3f721f0
 + 
 diff --git a/package/kernel/mac80211/patches/ath11k/114-wifi-ath11k-hold-back-FCS-failed-monitor-frames-unless-asked-for.patch b/package/kernel/mac80211/patches/ath11k/114-wifi-ath11k-hold-back-FCS-failed-monitor-frames-unless-asked-for.patch
 new file mode 100755
-index 0000000000..f04239a375
+index 0000000000..e53298e4fb
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/114-wifi-ath11k-hold-back-FCS-failed-monitor-frames-unless-asked-for.patch
 @@ -0,0 +1,80 @@
@@ -209,7 +209,7 @@ index 0000000000..f04239a375
 +
 +--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-+@@ -5105,6 +5105,7 @@ static int ath11k_dp_rx_mon_deliver(stru
++@@ -5115,6 +5115,7 @@ static int ath11k_dp_rx_mon_deliver(stru
 + 	struct sk_buff *mon_skb, *skb_next, *header;
 + 	struct ieee80211_rx_status *rxs = &dp->rx_status;
 + 	bool fcs_err = false;
@@ -217,7 +217,7 @@ index 0000000000..f04239a375
 + 
 + 	mon_skb = ath11k_dp_rx_mon_merg_msdus(ar, mac_id, head_msdu,
 + 					      tail_msdu, rxs, &fcs_err);
-+@@ -5112,6 +5113,13 @@ static int ath11k_dp_rx_mon_deliver(stru
++@@ -5122,6 +5123,13 @@ static int ath11k_dp_rx_mon_deliver(stru
 + 	if (!mon_skb)
 + 		goto mon_deliver_fail;
 + 
@@ -231,7 +231,7 @@ index 0000000000..f04239a375
 + 	header = mon_skb;
 + 
 + 	rxs->flag = 0;
-+@@ -5143,13 +5151,15 @@ static int ath11k_dp_rx_mon_deliver(stru
++@@ -5153,13 +5161,15 @@ static int ath11k_dp_rx_mon_deliver(stru
 + 	return 0;
 + 
 + mon_deliver_fail:
@@ -250,7 +250,7 @@ index 0000000000..f04239a375
 + /* The destination ring processing is stuck if the destination is not
 +--- a/drivers/net/wireless/ath/ath11k/mac.c
 ++++ b/drivers/net/wireless/ath/ath11k/mac.c
-+@@ -7427,7 +7427,8 @@ static void ath11k_mac_op_configure_filt
++@@ -7444,7 +7444,8 @@ static void ath11k_mac_op_configure_filt
 + 	mutex_lock(&ar->conf_mutex);
 + 
 + 	*total_flags &= SUPPORTED_FILTERS;
@@ -262,7 +262,7 @@ index 0000000000..f04239a375
 + }
 diff --git a/package/kernel/mac80211/patches/ath11k/115-wifi-ath11k-give-monitor-frames-a-complete-rate.patch b/package/kernel/mac80211/patches/ath11k/115-wifi-ath11k-give-monitor-frames-a-complete-rate.patch
 new file mode 100755
-index 0000000000..a5476996e5
+index 0000000000..cf6ed0142c
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/115-wifi-ath11k-give-monitor-frames-a-complete-rate.patch
 @@ -0,0 +1,116 @@
@@ -314,7 +314,7 @@ index 0000000000..a5476996e5
 +
 +--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 ++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-+@@ -5065,26 +5065,49 @@ static void ath11k_update_radiotap(struc
++@@ -5075,26 +5075,49 @@ static void ath11k_update_radiotap(struc
 + 	rxs->flag |= RX_FLAG_MACTIME_START;
 + 	rxs->signal = ppduinfo->rssi_comb + ath11k_noise_floor(ar, rxs->freq);
 + 
@@ -367,7 +367,7 @@ index 0000000000..a5476996e5
 + 	} else {
 + 		rxs->encoding = RX_ENC_LEGACY;
 + 		sband = &ar->mac.sbands[rxs->band];
-+@@ -5092,6 +5115,14 @@ static void ath11k_update_radiotap(struc
++@@ -5102,6 +5125,14 @@ static void ath11k_update_radiotap(struc
 + 							  ppduinfo->cck_flag);
 + 	}
 + 
@@ -477,6 +477,3 @@ index 366740863b..0000000000
 - 		skb_next = mon_skb->next;
 - 		if (!skb_next)
 - 			rxs->flag &= ~RX_FLAG_AMSDU_MORE;
--- 
-2.43.0
-

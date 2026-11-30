@@ -1,4 +1,4 @@
-From 5f7deeb2852ec572f485186f79f2ab1f9d2f8bd1 Mon Sep 17 00:00:00 2001
+From 19a177e7e370124ca67965e7ffc5f89f790c1086 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Wed, 28 Oct 2026 05:10:00 -0500
 Subject: [PATCH] mac80211: ath11k: don't report a QCN9074's chan-info noise
@@ -27,7 +27,7 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 
 diff --git a/package/kernel/mac80211/patches/ath11k/107-wifi-ath11k-don-t-report-a-QCN9074-s-chan-info-noise-floor.patch b/package/kernel/mac80211/patches/ath11k/107-wifi-ath11k-don-t-report-a-QCN9074-s-chan-info-noise-floor.patch
 new file mode 100644
-index 0000000000..cd37d78840
+index 0000000000..b697ab6fc7
 --- /dev/null
 +++ b/package/kernel/mac80211/patches/ath11k/107-wifi-ath11k-don-t-report-a-QCN9074-s-chan-info-noise-floor.patch
 @@ -0,0 +1,59 @@
@@ -54,7 +54,7 @@ index 0000000000..cd37d78840
 +---
 +--- a/drivers/net/wireless/ath/ath11k/core.c
 ++++ b/drivers/net/wireless/ath/ath11k/core.c
-+@@ -474,6 +474,7 @@
++@@ -392,6 +392,7 @@ static const struct ath11k_hw_params ath
 + 		.cfr_support = false,
 + 		.cfr_num_stream_bufs = 0,
 + 		.cfr_stream_buf_size = 0,
@@ -64,7 +64,7 @@ index 0000000000..cd37d78840
 + 		.name = "wcn6855 hw2.0",
 +--- a/drivers/net/wireless/ath/ath11k/hw.h
 ++++ b/drivers/net/wireless/ath/ath11k/hw.h
-+@@ -236,6 +236,8 @@
++@@ -231,6 +231,8 @@ struct ath11k_hw_params {
 + 	bool cfr_support;
 + 	u32 cfr_num_stream_bufs;
 + 	u32 cfr_stream_buf_size;
@@ -75,7 +75,7 @@ index 0000000000..cd37d78840
 + struct ath11k_hw_ops {
 +--- a/drivers/net/wireless/ath/ath11k/wmi.c
 ++++ b/drivers/net/wireless/ath/ath11k/wmi.c
-+@@ -8004,9 +8004,11 @@
++@@ -8021,9 +8021,11 @@ static void ath11k_chan_info_event(struc
 + 	if (ch_info_ev.cmd_flags == WMI_CHAN_INFO_START_RESP) {
 + 		survey = &ar->survey[idx];
 + 		memset(survey, 0, sizeof(*survey));
@@ -90,6 +90,3 @@ index 0000000000..cd37d78840
 + 		survey->time = div_u64(ch_info_ev.cycle_count, cc_freq_hz);
 + 		survey->time_busy = div_u64(ch_info_ev.rx_clear_count, cc_freq_hz);
 + 	}
--- 
-2.43.0
-

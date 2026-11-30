@@ -1,4 +1,4 @@
-From 13baf0ed3de64503432c1544aff019acf1a3e88e Mon Sep 17 00:00:00 2001
+From 9fd211e4e625de46c5c4c115d9f71446a3b673f6 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 23 Oct 2026 19:30:00 -0500
 Subject: [PATCH] ath10k-ct: use the nominal noise floor on QCA988x and QCA9887
@@ -141,6 +141,3 @@ index 0000000000..2a98e62b7b
 + 			nf = ar->debug.nf_sum[0];
 + 		if (ar->debug.use_ofdm_peak_power && ch) {
 + 			if (ch->band == NL80211_BAND_5GHZ)
--- 
-2.43.0
-

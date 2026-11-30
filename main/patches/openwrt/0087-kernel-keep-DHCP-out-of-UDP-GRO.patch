@@ -1,4 +1,4 @@
-From 0db542a58c6a68d66c55cd9ad6a8ea029fe10944 Mon Sep 17 00:00:00 2001
+From c223fdd610b85e14370ed850ebf07ee9594eacea Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 6 Nov 2026 09:15:06 -0600
 Subject: [PATCH] kernel: keep DHCP out of UDP GRO
@@ -74,6 +74,3 @@ index 0000000000..80823c2d7b
 + 		if (skb->dev->features & NETIF_F_GRO_FRAGLIST)
 + 			NAPI_GRO_CB(skb)->is_flist = sk ? !udp_test_bit(GRO_ENABLED, sk) : 1;
 + 
--- 
-2.43.0
-

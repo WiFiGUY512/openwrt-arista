@@ -1,8 +1,8 @@
-From 28d01bf11f0f55b5abcd78e555729c3723f3aa21 Mon Sep 17 00:00:00 2001
+From 7010c0ae034dda11672ce52e4547b6306a2b57bb Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Fri, 27 Nov 2026 12:15:52 -0600
-Subject: [PATCH 163/163] qualcommbe: ipq95xx: c-460: Qualcomm's newest public
- Wi-Fi firmware
+Subject: [PATCH] qualcommbe: ipq95xx: c-460: Qualcomm's newest public Wi-Fi
+ firmware
 
 Move the C-460's radios to the newest public builds in linux-firmware:
 the QCN9074 scan radio from WLAN.HK.2.5.0.1-01208 to 2.9.0.1-02175, and
@@ -36,7 +36,7 @@ Assisted-by: Claude:claude-opus-5-5
  3 files changed, 43 insertions(+), 17 deletions(-)
 
 diff --git a/package/firmware/arista-c460-wifi-firmware/Makefile b/package/firmware/arista-c460-wifi-firmware/Makefile
-index 284c3134d67..25b14c42bf8 100644
+index 284c3134d6..25b14c42bf 100644
 --- a/package/firmware/arista-c460-wifi-firmware/Makefile
 +++ b/package/firmware/arista-c460-wifi-firmware/Makefile
 @@ -3,11 +3,19 @@
@@ -138,7 +138,7 @@ index 284c3134d67..25b14c42bf8 100644
  
  define Build/Compile
 diff --git a/target/linux/qualcommbe/dts/ipq9574-arista-c-460.dts b/target/linux/qualcommbe/dts/ipq9574-arista-c-460.dts
-index ff0bffdcb84..359a14e0a5c 100644
+index ff0bffdcb8..359a14e0a5 100644
 --- a/target/linux/qualcommbe/dts/ipq9574-arista-c-460.dts
 +++ b/target/linux/qualcommbe/dts/ipq9574-arista-c-460.dts
 @@ -27,8 +27,14 @@
@@ -158,7 +158,7 @@ index ff0bffdcb84..359a14e0a5c 100644
  	};
  
 diff --git a/target/linux/qualcommbe/ipq95xx/config-default b/target/linux/qualcommbe/ipq95xx/config-default
-index 8432f266252..1cc05a5192d 100644
+index 8432f26625..1cc05a5192 100644
 --- a/target/linux/qualcommbe/ipq95xx/config-default
 +++ b/target/linux/qualcommbe/ipq95xx/config-default
 @@ -1,6 +1,18 @@
@@ -180,6 +180,3 @@ index 8432f266252..1cc05a5192d 100644
  CONFIG_F2FS_FS=y
  CONFIG_GPIO_PCA953X=y
  CONFIG_GPIO_PCA953X_IRQ=y
--- 
-2.43.0
-

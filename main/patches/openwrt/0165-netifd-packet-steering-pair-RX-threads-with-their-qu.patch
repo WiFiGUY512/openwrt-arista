@@ -1,8 +1,8 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From f79787ac8731508bbe2749d9dd5dd80ceef8c27f Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sat, 28 Nov 2026 11:43:30 -0600
-Subject: [PATCH 165/165] netifd: packet steering: pair RX threads with their
- queues, spare radio CPUs
+Subject: [PATCH] netifd: packet steering: pair RX threads with their queues,
+ spare radio CPUs
 
 For a device with an RX NAPI thread per queue, packet steering puts
 thread i on CPU i and queue i's RPS on CPU i + 1. Two things go wrong
@@ -36,11 +36,11 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/network/config/netifd/Makefile        |  2 +-
- .../usr/libexec/network/packet-steering.uc    | 54 +++++++++++++++++-----
+ .../usr/libexec/network/packet-steering.uc    | 54 +++++++++++++++----
  2 files changed, 44 insertions(+), 12 deletions(-)
 
 diff --git a/package/network/config/netifd/Makefile b/package/network/config/netifd/Makefile
-index 4a4a709..6e918f9 100644
+index 4a4a709d6f..6e918f98d8 100644
 --- a/package/network/config/netifd/Makefile
 +++ b/package/network/config/netifd/Makefile
 @@ -1,7 +1,7 @@
@@ -53,7 +53,7 @@ index 4a4a709..6e918f9 100644
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/netifd.git
 diff --git a/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc b/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
-index 32d9d3d..9735497 100755
+index 32d9d3d24c..973549783c 100755
 --- a/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
 +++ b/package/network/config/netifd/files/usr/libexec/network/packet-steering.uc
 @@ -11,6 +11,7 @@ let disable;
@@ -159,5 +159,3 @@ index 32d9d3d..9735497 100755
  // Assign ethernet devices first
  for (let devname in phys_devs) {
  	let dev = phys_devs[devname];
--- 
-2.43.0

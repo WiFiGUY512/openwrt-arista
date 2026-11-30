@@ -1,4 +1,4 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 6f544e299c76cd0e16e951777d61bd90fe541ddf Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 16:50:46 -0600
 Subject: [PATCH] ipq40xx: add support for Arista O-105
@@ -80,7 +80,7 @@ index ffe95370d6..4bb401b43c 100644
  	ubootenv_add_mtd "0:appsblenv" "0x0" "0x10000" "0x10000"
  	;;
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
-index cd2c4d2636..cef5ab5f80 100644
+index 7a9aa67b1b..202146dc0c 100644
 --- a/package/firmware/ipq-wifi/Makefile
 +++ b/package/firmware/ipq-wifi/Makefile
 @@ -37,6 +37,7 @@ ALLWIFIBOARDS:= \
@@ -90,15 +90,15 @@ index cd2c4d2636..cef5ab5f80 100644
 +	arista_o-105 \
  	arista_w-118 \
  	arista_w-318 \
- 	askey_sbe1v1k \
-@@ -260,6 +261,7 @@ $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
+ 	aruba_ap-303 \
+@@ -266,6 +267,7 @@ $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
  $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
  $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
  $(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
 +$(eval $(call generate-ipq-wifi-package,arista_o-105,Arista O-105))
  $(eval $(call generate-ipq-wifi-package,arista_w-118,Arista W-118))
  $(eval $(call generate-ipq-wifi-package,arista_w-318,Arista W-318))
- $(eval $(call generate-ipq-wifi-package,askey_sbe1v1k,Askey SBE1V1K))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303,Aruba AP-303))
 diff --git a/target/linux/ipq40xx/base-files/etc/board.d/02_network b/target/linux/ipq40xx/base-files/etc/board.d/02_network
 index 95aa83d689..44b5e6c9ec 100644
 --- a/target/linux/ipq40xx/base-files/etc/board.d/02_network
@@ -611,7 +611,7 @@ index 0000000000..0e9258b592
 +	status = "okay";
 +};
 diff --git a/target/linux/ipq40xx/image/generic.mk b/target/linux/ipq40xx/image/generic.mk
-index ad072a5402..e4f848a771 100644
+index 4126df4c70..df044a69b9 100644
 --- a/target/linux/ipq40xx/image/generic.mk
 +++ b/target/linux/ipq40xx/image/generic.mk
 @@ -162,6 +162,18 @@ define Device/alfa-network_ap120c-ac
@@ -633,6 +633,3 @@ index ad072a5402..e4f848a771 100644
  define Device/arista_w-118
  	$(call Device/FitzImage)
  	$(call Device/UbiFit)
--- 
-2.43.0
-

@@ -1,4 +1,4 @@
-From edf597584130036ee4d1c2a84cd3e5df0c37c64e Mon Sep 17 00:00:00 2001
+From c808e35120d47e683376b5f229f2c6d35bad7963 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 18:00:00 -0600
 Subject: [PATCH] hostapd: set RSNXE Used in an FT Reassociation Response only
@@ -21,29 +21,29 @@ Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/network/services/hostapd/Makefile     |  2 +-
- ...ociation-Response-only-with-an-RSNXE.patch | 74 +++++++++++++++++++
- 2 files changed, 75 insertions(+), 1 deletion(-)
+ ...ociation-Response-only-with-an-RSNXE.patch | 69 +++++++++++++++++++
+ 2 files changed, 70 insertions(+), 1 deletion(-)
  create mode 100644 package/network/services/hostapd/patches/076-FT-set-RSNXE-Used-in-Reassociation-Response-only-with-an-RSNXE.patch
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index 45be25fee3..835439bef4 100644
+index 5c1730bbe6..dc33b428ce 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=11
-+PKG_RELEASE:=12
+-PKG_RELEASE:=15
++PKG_RELEASE:=16
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
 diff --git a/package/network/services/hostapd/patches/076-FT-set-RSNXE-Used-in-Reassociation-Response-only-with-an-RSNXE.patch b/package/network/services/hostapd/patches/076-FT-set-RSNXE-Used-in-Reassociation-Response-only-with-an-RSNXE.patch
 new file mode 100644
-index 0000000000..3da35a853a
+index 0000000000..a1da06a918
 --- /dev/null
 +++ b/package/network/services/hostapd/patches/076-FT-set-RSNXE-Used-in-Reassociation-Response-only-with-an-RSNXE.patch
-@@ -0,0 +1,74 @@
+@@ -0,0 +1,69 @@
 +From 0783f8a79da8dcbafe82979defbdf34a3c9e136c Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Date: Sun, 1 Nov 2026 17:25:51 -0600
@@ -70,11 +70,9 @@ index 0000000000..3da35a853a
 + src/ap/wpa_auth_ft.c | 27 +++++++++++++++------------
 + 1 file changed, 15 insertions(+), 12 deletions(-)
 +
-+diff --git a/src/ap/wpa_auth_ft.c b/src/ap/wpa_auth_ft.c
-+index e12f2ad..02e9402 100644
 +--- a/src/ap/wpa_auth_ft.c
 ++++ b/src/ap/wpa_auth_ft.c
-+@@ -2714,7 +2714,21 @@ u8 * wpa_sm_write_assoc_resp_ies(struct wpa_state_machine *sm, u8 *pos,
++@@ -2710,7 +2710,21 @@ u8 * wpa_sm_write_assoc_resp_ies(struct
 + 		anonce = NULL;
 + 		snonce = NULL;
 + 	}
@@ -97,7 +95,7 @@ index 0000000000..3da35a853a
 + 		(conf->sae_pwe == SAE_PWE_HASH_TO_ELEMENT ||
 + 		 conf->sae_pwe == SAE_PWE_BOTH);
 + #ifdef CONFIG_TESTING_OPTIONS
-+@@ -2782,17 +2796,6 @@ u8 * wpa_sm_write_assoc_resp_ies(struct wpa_state_machine *sm, u8 *pos,
++@@ -2780,17 +2794,6 @@ u8 * wpa_sm_write_assoc_resp_ies(struct
 + 	if (ric_start == pos)
 + 		ric_start = NULL;
 + 
@@ -115,9 +113,3 @@ index 0000000000..3da35a853a
 + #ifdef CONFIG_TESTING_OPTIONS
 + 	if (auth_alg == WLAN_AUTH_FT &&
 + 	    sm->wpa_auth->conf.rsnxe_override_ft_set) {
-+-- 
-+2.43.0
-+
--- 
-2.43.0
-

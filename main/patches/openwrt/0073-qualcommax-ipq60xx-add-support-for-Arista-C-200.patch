@@ -1,4 +1,4 @@
-From 99f56e8b135679bd1626d0b51f3c930f6bc68e80 Mon Sep 17 00:00:00 2001
+From 9672e6229d66f94e368b645d181c87dfa088b05a Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 2 Nov 2026 08:21:47 -0600
 Subject: [PATCH] qualcommax: ipq60xx: add support for Arista C-200
@@ -100,7 +100,7 @@ index 5163070b08..2e4b5f754c 100644
  cambiumnetworks,xe3-4)
  	ubootenv_add_mtd "0:APPSBLENV" "0x0" "0x10000" "0x10000"
 diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
-index aeb371420d..9bf4a330ca 100644
+index da8ed07cb6..02e5094beb 100644
 --- a/package/firmware/ipq-wifi/Makefile
 +++ b/package/firmware/ipq-wifi/Makefile
 @@ -32,6 +32,7 @@ ALLWIFIBOARDS:= \
@@ -111,7 +111,7 @@ index aeb371420d..9bf4a330ca 100644
  	arista_c-230 \
  	arista_c-260 \
  	arista_c-360 \
-@@ -252,6 +253,7 @@ $(eval $(call generate-ipq-wifi-package,8devices_mango,8devices Mango))
+@@ -258,6 +259,7 @@ $(eval $(call generate-ipq-wifi-package,8devices_mango,8devices Mango))
  $(eval $(call generate-ipq-wifi-package,alfa-network_ap120c-ax,ALFA Network AP120C-AX))
  $(eval $(call generate-ipq-wifi-package,aliyun_ap8220,Aliyun AP8220))
  $(eval $(call generate-ipq-wifi-package,arcadyan_aw1000,Arcadyan AW1000))
@@ -607,7 +607,7 @@ index 5ae00cec5b..fe0253ff4f 100644
  		ucidef_set_interface_lan "uplink lan1 lan2 lan3" "dhcp"
  		;;
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
-index de81f2bc25..0ad52f749b 100644
+index e92ed78b00..191e59ae13 100644
 --- a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
 @@ -246,6 +246,7 @@ platform_do_upgrade() {
@@ -618,6 +618,3 @@ index de81f2bc25..0ad52f749b 100644
  	glinet,gl-ax1800|\
  	glinet,gl-axt1800|\
  	netgear,rbr350|\
--- 
-2.43.0
-

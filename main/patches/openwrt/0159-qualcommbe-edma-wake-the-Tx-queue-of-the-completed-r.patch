@@ -1,8 +1,7 @@
-From 331de67a77268d8f3088dd2121621a33d0e8a1f0 Mon Sep 17 00:00:00 2001
+From f907133cf59dce74d6c64789b5e9e78ea62887f6 Mon Sep 17 00:00:00 2001
 From: Alex Rau <alex@retroduction.org>
 Date: Tue, 3 Nov 2026 23:04:34 +0100
-Subject: [PATCH 159/163] qualcommbe: edma: wake the Tx queue of the completed
- ring
+Subject: [PATCH] qualcommbe: edma: wake the Tx queue of the completed ring
 
 The EDMA Tx completion wakes the Tx queue numbered after the CPU that
 runs the completion, while the xmit path stops the queue of the skb's
@@ -30,7 +29,7 @@ Assisted-by: Claude:claude-opus-5-5
 
 diff --git a/target/linux/qualcommbe/patches-6.18/0370-net-ethernet-qualcomm-edma-wake-the-Tx-queue-of-the-completed-ring.patch b/target/linux/qualcommbe/patches-6.18/0370-net-ethernet-qualcomm-edma-wake-the-Tx-queue-of-the-completed-ring.patch
 new file mode 100644
-index 00000000000..f259696295d
+index 0000000000..f259696295
 --- /dev/null
 +++ b/target/linux/qualcommbe/patches-6.18/0370-net-ethernet-qualcomm-edma-wake-the-Tx-queue-of-the-completed-ring.patch
 @@ -0,0 +1,57 @@
@@ -91,6 +90,3 @@ index 00000000000..f259696295d
 + 			__netif_tx_lock(nq, cpu_id);
 + 			netif_tx_wake_queue(nq);
 + 			__netif_tx_unlock(nq);
--- 
-2.43.0
-

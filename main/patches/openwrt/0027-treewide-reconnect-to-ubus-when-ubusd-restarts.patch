@@ -1,4 +1,4 @@
-From 9ec0fdd7804c8b02e571be4fd2045284e88e8ba9 Mon Sep 17 00:00:00 2001
+From e386fb17155204bfb7cf1b6079afa695854384e3 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Mon, 26 Oct 2026 22:00:00 -0500
 Subject: [PATCH] treewide: reconnect to ubus when ubusd restarts
@@ -9,13 +9,12 @@ once uloop has dropped the hung-up socket, so a daemon on it runs on
 disconnected and procd never respawns it. Killing ubusd left 20 of 36
 objects on a W-118 and on a C-260: LuCI (rpcd) stopped working, and
 dnsmasq, odhcpd and odhcp6c were gone from ubus. dnsmasq and odhcp6c
-reconnect in main since 2026-10-27. Package patches for the rest, one
-per project, for upstream each:
+reconnect in main since 2026-10-27, odhcpd since main's odhcpd update
+of 2026-11-28 (odhcpd c62ad95). Package patches for the rest, one per
+project, for upstream each:
 
 - rpcd: reconnect once a second; ubus_reconnect() registers the
   objects again.
-- odhcpd: the same, and renew the ubus.object.add event and the
-  network.interface subscription (the object has a new ID).
 - procd: ujail -u bound the socket file, so a jailed dnsmasq or ntpd
   stayed on the dead ubusd's socket for good; bind the /var/run/ubus
   directory, read-only.
@@ -25,106 +24,13 @@ Bump each PKG_RELEASE.
 Assisted-by: Claude:claude-opus-5-5
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
- package/network/services/odhcpd/Makefile      |  2 +-
- ...nect-when-ubusd-drops-the-connection.patch | 71 ++++++++++++++++
  ...nd-the-ubus-directory-not-the-socket.patch | 49 +++++++++++
  package/system/rpcd/Makefile                  |  2 +-
  ...nect-when-ubusd-drops-the-connection.patch | 84 +++++++++++++++++++
- 5 files changed, 206 insertions(+), 2 deletions(-)
- create mode 100644 package/network/services/odhcpd/patches/100-ubus-reconnect-when-ubusd-drops-the-connection.patch
+ 3 files changed, 134 insertions(+), 1 deletion(-)
  create mode 100644 package/system/procd/patches/100-jail-bind-the-ubus-directory-not-the-socket.patch
  create mode 100644 package/system/rpcd/patches/100-main-reconnect-when-ubusd-drops-the-connection.patch
 
-diff --git a/package/network/services/odhcpd/Makefile b/package/network/services/odhcpd/Makefile
-index a02e84a661..e1151894d2 100644
---- a/package/network/services/odhcpd/Makefile
-+++ b/package/network/services/odhcpd/Makefile
-@@ -8,7 +8,7 @@
- include $(TOPDIR)/rules.mk
- 
- PKG_NAME:=odhcpd
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
- 
- PKG_SOURCE_PROTO:=git
- PKG_SOURCE_URL=$(PROJECT_GIT)/project/odhcpd.git
-diff --git a/package/network/services/odhcpd/patches/100-ubus-reconnect-when-ubusd-drops-the-connection.patch b/package/network/services/odhcpd/patches/100-ubus-reconnect-when-ubusd-drops-the-connection.patch
-new file mode 100644
-index 0000000000..b5f6047344
---- /dev/null
-+++ b/package/network/services/odhcpd/patches/100-ubus-reconnect-when-ubusd-drops-the-connection.patch
-@@ -0,0 +1,71 @@
-+From: Christopher Griffin <christophergriffin05@gmail.com>
-+Date: Mon, 26 Oct 2026 22:00:00 -0500
-+Subject: [PATCH] ubus: reconnect when ubusd drops the connection
-+
-+odhcpd connects once (retrying only at startup) and keeps libubus'
-+default connection_lost, which does nothing once uloop has dropped the
-+hung-up socket. After a ubusd restart the dhcp object was gone for good
-+and odhcpd no longer heard about netifd's interfaces.
-+
-+Connect again once a second until ubusd is back. ubus_reconnect()
-+registers the dhcp object and the netifd subscriber again; renew the
-+ubus.object.add event registration and the network.interface
-+subscription, whose object has a new ID. If netifd is not back yet, the
-+event brings it as at startup.
-+
-+Assisted-by: Claude:claude-opus-5-5
-+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
-+---
-+  src/ubus.c | 30 ++++++++++++++++++++++++++++++
-+  1 file changed, 30 insertions(+)
-+
-+diff --git a/src/ubus.c b/src/ubus.c
-+index d6b3c0a..a1bec11 100644
-+--- a/src/ubus.c
-++++ b/src/ubus.c
-+@@ -444,6 +444,34 @@ static void handle_event(_o_unused struct ubus_context *ctx,
-+ static struct ubus_event_handler event_handler = { .cb = handle_event };
-+ 
-+ 
-++static void reconnect(struct uloop_timeout *t)
-++{
-++	if (ubus_reconnect(ubus, NULL)) {
-++		uloop_timeout_set(t, 1000);
-++		return;
-++	}
-++
-++	/* ubus_reconnect() has added the dhcp object and the netifd subscriber
-++	 * again; the event pattern and the subscription are ours to renew, and
-++	 * network.interface has a new ID (if netifd is not back yet, the
-++	 * ubus.object.add event brings it) */
-++	ubus_add_uloop(ubus);
-++	ubus_register_event_handler(ubus, &event_handler, "ubus.object.add");
-++	if (!ubus_lookup_id(ubus, "network.interface", &objid))
-++		update_netifd(true);
-++}
-++
-++static struct uloop_timeout reconnect_timer = { .cb = reconnect };
-++
-++/* ubusd went away (it was restarted): connect again, once a second until it
-++ * is back.  libubus' default handler does nothing once uloop has dropped the
-++ * hung-up socket, which left odhcpd off ubus for good. */
-++static void handle_connection_lost(_o_unused struct ubus_context *ctx)
-++{
-++	uloop_timeout_set(&reconnect_timer, 1000);
-++}
-++
-++
-+ const char* ubus_get_ifname(const char *name)
-+ {
-+ 	struct blob_attr *c;
-+@@ -510,6 +538,8 @@ int ubus_init(void)
-+ 		return -1;
-+ 	}
-+ 
-++	ubus->connection_lost = handle_connection_lost;
-++
-+ 	netifd.cb = handle_update;
-+ 	ubus_register_subscriber(ubus, &netifd);
-+ 
-+-- 
-+2.43.0
 diff --git a/package/system/procd/patches/100-jail-bind-the-ubus-directory-not-the-socket.patch b/package/system/procd/patches/100-jail-bind-the-ubus-directory-not-the-socket.patch
 new file mode 100644
 index 0000000000..5bb7363e88
@@ -283,6 +189,3 @@ index 0000000000..75bd44c586
 + 	rpc_session_api_init(ctx);
 +-- 
 +2.43.0
--- 
-2.43.0
-

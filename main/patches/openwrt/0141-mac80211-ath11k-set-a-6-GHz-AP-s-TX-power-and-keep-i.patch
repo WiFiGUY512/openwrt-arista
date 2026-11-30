@@ -1,4 +1,4 @@
-From 828050c810cb0531dec6e4bb8b8407976e29d4e1 Mon Sep 17 00:00:00 2001
+From 66bd2a7d39ce95dd7b6b6b4cabca94b0480f07b1 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 22 Nov 2026 13:48:19 -0600
 Subject: [PATCH] mac80211: ath11k: set a 6 GHz AP's TX power, and keep it on a
@@ -34,15 +34,15 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  create mode 100644 package/kernel/mac80211/patches/ath11k/991-wifi-ath11k-send-the-6-GHz-TPC-power-for-AP-vdevs-too.patch
 
 diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
-index cd5fd77771..f3a5dc04e4 100644
+index 73958beaeb..27f0506056 100644
 --- a/package/kernel/mac80211/Makefile
 +++ b/package/kernel/mac80211/Makefile
 @@ -12,7 +12,7 @@ PKG_NAME:=mac80211
  
  PKG_SOURCE_VERSION:=7.2
  PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
--PKG_RELEASE:=44
-+PKG_RELEASE:=45
+-PKG_RELEASE:=50
++PKG_RELEASE:=51
  PKG_LICENSE:=GPL-2.0-only
  PKG_LICENSE_FILES:=COPYING
  
@@ -232,6 +232,3 @@ index 0000000000..bd05cff8c1
 + }
 + 
 + static void ath11k_mac_parse_tx_pwr_env(struct ath11k *ar,
--- 
-2.43.0
-

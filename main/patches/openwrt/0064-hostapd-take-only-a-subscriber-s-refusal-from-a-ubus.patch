@@ -1,4 +1,4 @@
-From 4c2d9f10a6a42caf9663dc145d3744c9d9894194 Mon Sep 17 00:00:00 2001
+From 109a4f10f5b39a69b3436a480a68c94ddcb1dbf8 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Sun, 1 Nov 2026 03:57:17 -0600
 Subject: [PATCH] hostapd: take only a subscriber's refusal from a ubus notify
@@ -31,23 +31,23 @@ Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
  2 files changed, 12 insertions(+), 2 deletions(-)
 
 diff --git a/package/network/services/hostapd/Makefile b/package/network/services/hostapd/Makefile
-index ce8ceb25b8..b46d451ffc 100644
+index 45be25fee3..835439bef4 100644
 --- a/package/network/services/hostapd/Makefile
 +++ b/package/network/services/hostapd/Makefile
 @@ -5,7 +5,7 @@
  include $(TOPDIR)/rules.mk
  
  PKG_NAME:=hostapd
--PKG_RELEASE:=7
-+PKG_RELEASE:=8
+-PKG_RELEASE:=11
++PKG_RELEASE:=12
  
  PKG_SOURCE_URL:=https://w1.fi/hostap.git
  PKG_SOURCE_PROTO:=git
 diff --git a/package/network/services/hostapd/src/src/ap/ubus.c b/package/network/services/hostapd/src/src/ap/ubus.c
-index 0fc1c6d8e7..89c5ed9cce 100644
+index f0f3852b57..7220f972ae 100644
 --- a/package/network/services/hostapd/src/src/ap/ubus.c
 +++ b/package/network/services/hostapd/src/src/ap/ubus.c
-@@ -3076,7 +3076,17 @@ ubus_event_cb(struct ubus_notify_request *req, int idx, int ret)
+@@ -3402,7 +3402,17 @@ ubus_event_cb(struct ubus_notify_request *req, int idx, int ret)
  {
  	struct ubus_event_req *ureq = container_of(req, struct ubus_event_req, nreq);
  
@@ -65,7 +65,4 @@ index 0fc1c6d8e7..89c5ed9cce 100644
 +		ureq->resp = ret;
  }
  
- int hostapd_ubus_handle_event(struct hostapd_data *hapd, struct hostapd_ubus_request *req)
--- 
-2.43.0
-
+ static u16 hostapd_ubus_ban_status(struct hostapd_data *hapd, const u8 *addr)
