@@ -1,0 +1,1684 @@
+From 7b4193e08ba4f66d85ba5160a818f5849051ba6b Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 30 Nov 2026 00:54:15 -0600
+Subject: [PATCH] mac80211: ath11k: AQL v7 and per-station AQL limits
+ (openwrt#26075)
+
+Move the airtime queue limits and TXQ scheduler from Julius
+Bairaktaris's v6 (994-04..12) to the series as openwrt/openwrt#26075
+carries it at e80af521e3: his ath-next v7 1-10 (posted 2026-11-28) as
+994-04..13, and the ath11k half of his "AQL limits per station from
+its PPDUs" (2/3, 3/3) as 994-14 and 994-15, with its mac80211 1/3 as
+subsys 517. v7 2/10 hands a dropped encap frame back with its station
+through ieee80211_tx_status_ext(), so subsys 514, the mac80211 patch
+that found the station of a freed 802.3 frame, goes.
+
+The changed code of every file equals #26075's 973, 9731, 974-981,
+9811, 9812 and subsys 515, and the modules of the B221 v7 A/B on
+C360-AP (2026-11-30). Jose's flow-control backport (994-01..03) stays
+as it is: it equals #26075's 970-972. The files keep the port's
+994-NN numbering, after its other ath11k patches.
+
+Known: openwrt-ai noted on #25981 that 9731 (here 994-05) calls
+ieee80211_find_sta() without rcu_read_lock() in the NAPI paths. Take
+Julius's next version when he posts one.
+
+Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |   2 +-
+ ...tx-skbs-through-ieee80211_free_txsk.patch} |  20 +-
+ ...ort-a-dropped-frame-with-its-station.patch | 271 +++++++++++++++++
+ ...-ath11k-enable-airtime-queue-limits.patch} |  12 +-
+ ...t-the-pending-tx-MSDU-count-in-soc_.patch} |   9 +-
+ ...t-tx-airtime-and-enable-airtime-fai.patch} |  11 +-
+ ...th11k-schedule-TXQs-from-the-driver.patch} |  26 +-
+ ...-the-TXQ-scheduler-on-tx-completion.patch} |  41 ++-
+ ...e-received-airtime-to-the-station-d.patch} |   9 +-
+ ...a-scheduling-round-when-the-hardwar.patch} |  49 ++--
+ ...1k-budget-the-tx-completion-handler.patch} |  21 +-
+ ...PPDU-from-the-rate-given-to-mac80211.patch | 140 +++++++++
+ ...L-limits-of-a-station-from-its-PPDUs.patch | 275 ++++++++++++++++++
+ ...ation-of-a-freed-802.3-frame-for-AQL.patch |  56 ----
+ ...iver-set-the-AQL-limits-of-a-station.patch | 201 +++++++++++++
+ 15 files changed, 983 insertions(+), 160 deletions(-)
+ rename package/kernel/mac80211/patches/ath11k/{994-04-wifi-ath11k-free-tx-skbs-through-ieee80211-free-txskb.patch => 994-04-wifi-ath11k-free-tx-skbs-through-ieee80211_free_txsk.patch} (85%)
+ create mode 100755 package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-report-a-dropped-frame-with-its-station.patch
+ rename package/kernel/mac80211/patches/ath11k/{994-05-wifi-ath11k-enable-airtime-queue-limits.patch => 994-06-wifi-ath11k-enable-airtime-queue-limits.patch} (83%)
+ rename package/kernel/mac80211/patches/ath11k/{994-06-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc-dp-stats.patch => 994-07-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc_.patch} (81%)
+ rename package/kernel/mac80211/patches/ath11k/{994-07-wifi-ath11k-report-tx-airtime-and-enable-airtime-fairness.patch => 994-08-wifi-ath11k-report-tx-airtime-and-enable-airtime-fai.patch} (91%)
+ rename package/kernel/mac80211/patches/ath11k/{994-08-wifi-ath11k-schedule-TXQs-from-the-driver.patch => 994-09-wifi-ath11k-schedule-TXQs-from-the-driver.patch} (83%)
+ rename package/kernel/mac80211/patches/ath11k/{994-09-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch => 994-10-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch} (83%)
+ rename package/kernel/mac80211/patches/ath11k/{994-10-wifi-ath11k-charge-received-airtime-to-the-station-deficit.patch => 994-11-wifi-ath11k-charge-received-airtime-to-the-station-d.patch} (90%)
+ rename package/kernel/mac80211/patches/ath11k/{994-11-wifi-ath11k-stop-a-scheduling-round-when-the-hardware-is-ful.patch => 994-12-wifi-ath11k-stop-a-scheduling-round-when-the-hardwar.patch} (88%)
+ rename package/kernel/mac80211/patches/ath11k/{994-12-wifi-ath11k-budget-the-tx-completion-handler.patch => 994-13-wifi-ath11k-budget-the-tx-completion-handler.patch} (84%)
+ create mode 100755 package/kernel/mac80211/patches/ath11k/994-14-wifi-ath11k-keep-a-lone-low-rate-PPDU-from-the-rate-given-to-mac80211.patch
+ create mode 100755 package/kernel/mac80211/patches/ath11k/994-15-wifi-ath11k-set-the-AQL-limits-of-a-station-from-its-PPDUs.patch
+ delete mode 100755 package/kernel/mac80211/patches/subsys/514-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch
+ create mode 100755 package/kernel/mac80211/patches/subsys/517-wifi-mac80211-let-a-driver-set-the-AQL-limits-of-a-station.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 52fb530e11..5016458e00 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=58
++PKG_RELEASE:=59
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/994-04-wifi-ath11k-free-tx-skbs-through-ieee80211-free-txskb.patch b/package/kernel/mac80211/patches/ath11k/994-04-wifi-ath11k-free-tx-skbs-through-ieee80211_free_txsk.patch
+similarity index 85%
+rename from package/kernel/mac80211/patches/ath11k/994-04-wifi-ath11k-free-tx-skbs-through-ieee80211-free-txskb.patch
+rename to package/kernel/mac80211/patches/ath11k/994-04-wifi-ath11k-free-tx-skbs-through-ieee80211_free_txsk.patch
+index 097e62cc3d..c67e90de83 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-04-wifi-ath11k-free-tx-skbs-through-ieee80211-free-txskb.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-04-wifi-ath11k-free-tx-skbs-through-ieee80211_free_txsk.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From 2b867818689e9f1b211ed56b30b2ecd834c7e665 Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:37 +0100
+-Subject: [PATCH] wifi: ath11k: free tx skbs through ieee80211_free_txskb()
++Date: Mon, 24 Aug 2026 15:38:02 +0200
++Subject: [PATCH ath-next v7 01/10] wifi: ath11k: free tx skbs through
++ ieee80211_free_txskb()
+ 
+ ath11k_dp_tx_free_txbuf(), reached for the HTT REINJ and INSPECT
+ statuses, frees the frame with dev_kfree_skb_any(), unlike every other
+@@ -10,9 +11,12 @@ frames in flight when firmware recovery tears the rings down. This leaks
+ the tx status clone and idr entry mac80211 keeps for a frame whose
+ socket asked for status, as commit 29d15589f084 ("wifi: ath11k: Cleanup
+ mac80211 references on failure during tx_complete") fixed on three
+-sibling paths. With NL80211_EXT_FEATURE_AQL, set by the next patch, it
+-also keeps the frame's airtime charge, which ieee80211_restart_hw() does
+-not reset, and an access category at its limit is never scheduled again.
++sibling paths. With NL80211_EXT_FEATURE_AQL, set later in this series,
++it also keeps the frame's airtime charge, which ieee80211_restart_hw()
++does not reset, and a station whose charge reaches its limit is no
++longer dequeued in that access category. ieee80211_free_txskb() returns
++the charge of an 802.11 frame to the station it finds from the header;
++the next patch passes the station of an encap offloaded frame.
+ 
+ Free the REINJ and INSPECT frame with ieee80211_free_txskb(), and return
+ the frames in flight to mac80211 in ath11k_core_reconfigure_on_crash()
+@@ -24,11 +28,9 @@ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Fixes: d5c65159f289 ("ath11k: driver for Qualcomm IEEE 802.11ax devices")
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-2-julius@bairaktaris.de
+----
+ ---
+  drivers/net/wireless/ath/ath11k/core.c  |  1 +
+- drivers/net/wireless/ath/ath11k/dp_tx.c | 39 ++++++++++++++++++++++++-
++ drivers/net/wireless/ath/ath11k/dp_tx.c | 39 ++++++++++++++++++++++++++++++++-
+  drivers/net/wireless/ath/ath11k/dp_tx.h |  1 +
+  3 files changed, 40 insertions(+), 1 deletion(-)
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-report-a-dropped-frame-with-its-station.patch b/package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-report-a-dropped-frame-with-its-station.patch
+new file mode 100755
+index 0000000000..f5725de6f7
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-report-a-dropped-frame-with-its-station.patch
+@@ -0,0 +1,271 @@
++From 28360d1ade83762158269acb3b965482d5751ec4 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Sat, 28 Nov 2026 12:47:25 +0100
++Subject: [PATCH ath-next v7 02/10] wifi: ath11k: report a dropped frame with
++ its station
++
++mac80211 charges a frame's airtime to its station when
++ieee80211_tx_dequeue() hands the frame over. It returns the charge on tx
++status to the station the driver passes, and in ieee80211_free_txskb()
++to the station it finds from the 802.11 header. An encap offloaded
++frame starts with its 802.3 header, so each ath11k path that frees one
++leaves the charge with its station: the HTT REINJ and INSPECT statuses,
++the frames in flight at firmware recovery, a completion whose peer is
++not found or that carries no peer id, a completion for a radio that is
++no longer active, and a frame ath11k_dp_tx() refuses. Once a station's
++leaked charge in an access category reaches its high limit,
++ieee80211_txq_airtime_check() stops that queue until the station
++reassociates.
++
++Keep the address of the frame's station in the skb control block, and
++hand such an encap frame back with ieee80211_tx_status_ext() with its
++station and without status info, so mac80211 returns the charge without
++updating station statistics, then free it as dropped, as
++ieee80211_free_txskb() does. A frame ath11k_dp_tx() refuses goes back
++with the station mac80211 passed. Other dropped frames find their
++station by its address with ieee80211_find_sta(), which does not depend
++on the firmware peer table; the reset recovery frees the peers before
++the frames in flight are returned. A socket that asked for an encap
++frame's status now gets one, with the ack state ath11k set, where it got
++none. An 802.11 frame is still freed with ieee80211_free_txskb().
++
++Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.12-01460-QCAHKSWPL_SILICONZ-1
++
++Link: https://lore.kernel.org/all/8d674f7c-68db-474f-8cb1-5645542db0ac@nbd.name/
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.h  |  2 +
++ drivers/net/wireless/ath/ath11k/dp_tx.c | 93 ++++++++++++++++++++++++++++++---
++ drivers/net/wireless/ath/ath11k/dp_tx.h |  2 +
++ drivers/net/wireless/ath/ath11k/mac.c   |  7 ++-
++ 4 files changed, 96 insertions(+), 8 deletions(-)
++
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -116,6 +116,7 @@ static inline enum wme_ac ath11k_tid_to_
++ enum ath11k_skb_flags {
++ 	ATH11K_SKB_HW_80211_ENCAP = BIT(0),
++ 	ATH11K_SKB_CIPHER_SET = BIT(1),
+++	ATH11K_SKB_STA = BIT(2),
++ };
++ 
++ struct ath11k_skb_cb {
++@@ -125,6 +126,7 @@ struct ath11k_skb_cb {
++ 	u32 cipher;
++ 	struct ath11k *ar;
++ 	struct ieee80211_vif *vif;
+++	u8 sta_addr[ETH_ALEN];
++ } __packed;
++ 
++ struct ath11k_skb_rxcb {
++--- a/drivers/net/wireless/ath/ath11k/dp_tx.c
+++++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
++@@ -284,6 +284,66 @@ fail_remove_idr:
++ 	return ret;
++ }
++ 
+++/**
+++ * ath11k_dp_tx_drop() - return a frame without status info
+++ * @ar: radio the frame was queued on
+++ * @sta: station mac80211 queued the frame to, or NULL
+++ * @msdu: the frame, already unmapped
+++ *
+++ * For a frame that was not transmitted, a completion whose peer is not
+++ * found, or one for a radio that is no longer active. mac80211 charged the
+++ * frame's airtime to its station when it handed the frame over. It finds
+++ * the station of a dropped 802.11 frame from the header; an encap offloaded
+++ * frame starts with its 802.3 header, so it goes back with the station.
+++ * Without status info, mac80211 updates no station statistics for it and
+++ * reports the ack state in the frame's flags to a socket that asked for its
+++ * status. The frame is freed as dropped.
+++ */
+++void ath11k_dp_tx_drop(struct ath11k *ar, struct ieee80211_sta *sta,
+++		       struct sk_buff *msdu)
+++{
+++	LIST_HEAD(free_list);
+++	struct ieee80211_tx_status status = {
+++		.sta = sta,
+++		.skb = msdu,
+++		.free_list = &free_list,
+++	};
+++
+++	if (!(IEEE80211_SKB_CB(msdu)->flags & IEEE80211_TX_CTL_HW_80211_ENCAP)) {
+++		ieee80211_free_txskb(ar->hw, msdu);
+++		return;
+++	}
+++
+++	ieee80211_tx_status_ext(ar->hw, &status);
+++	skb_list_del_init(msdu);
+++	dev_kfree_skb_any(msdu);
+++}
+++
+++/*
+++ * Find the station mac80211 queued a frame to by the address
+++ * ath11k_mac_tx() kept; a station removed since is not found. The caller
+++ * has had BH disabled or held the RCU read lock since before the frame left
+++ * the idr, so the vif is still valid or ath11k_mac_vif_unref() cleared it,
+++ * and a station found stays valid until the frame is reported.
+++ */
+++static struct ieee80211_sta *ath11k_dp_tx_find_sta(struct ieee80211_vif *vif,
+++						   u8 flags, const u8 *addr)
+++{
+++	if (!vif || !(flags & ATH11K_SKB_STA))
+++		return NULL;
+++
+++	return ieee80211_find_sta(vif, addr);
+++}
+++
+++static void ath11k_dp_tx_drop_queued(struct ath11k *ar, struct sk_buff *msdu)
+++{
+++	struct ath11k_skb_cb *skb_cb = ATH11K_SKB_CB(msdu);
+++
+++	ath11k_dp_tx_drop(ar, ath11k_dp_tx_find_sta(skb_cb->vif, skb_cb->flags,
+++						    skb_cb->sta_addr),
+++			  msdu);
+++}
+++
++ static void ath11k_dp_tx_free_txbuf(struct ath11k_base *ab, u8 mac_id,
++ 				    int msdu_id,
++ 				    struct dp_tx_ring *tx_ring)
++@@ -307,7 +367,7 @@ static void ath11k_dp_tx_free_txbuf(stru
++ 	dma_unmap_single(ab->dev, skb_cb->paddr, msdu->len, DMA_TO_DEVICE);
++ 
++ 	ar = ab->pdevs[mac_id].ar;
++-	ieee80211_free_txskb(ar->hw, msdu);
+++	ath11k_dp_tx_drop_queued(ar, msdu);
++ 
++ 	if (atomic_dec_and_test(&ar->dp.num_tx_pending))
++ 		wake_up(&ar->dp.tx_empty_waitq);
++@@ -330,6 +390,8 @@ void ath11k_dp_tx_free_pending(struct at
++ 
++ 	__skb_queue_head_init(&pending);
++ 
+++	rcu_read_lock();
+++
++ 	for (i = 0; i < ab->hw_params.hal_params->num_tx_rings; i++) {
++ 		tx_ring = &ab->dp.tx_ring[i];
++ 
++@@ -345,8 +407,10 @@ void ath11k_dp_tx_free_pending(struct at
++ 		skb_cb = ATH11K_SKB_CB(msdu);
++ 		dma_unmap_single(ab->dev, skb_cb->paddr, msdu->len,
++ 				 DMA_TO_DEVICE);
++-		ieee80211_free_txskb(skb_cb->ar->hw, msdu);
+++		ath11k_dp_tx_drop_queued(skb_cb->ar, msdu);
++ 	}
+++
+++	rcu_read_unlock();
++ }
++ 
++ static void
++@@ -360,6 +424,9 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
++ 	struct ath11k_skb_cb *skb_cb;
++ 	struct ath11k *ar;
++ 	struct ath11k_peer *peer;
+++	struct ieee80211_vif *vif;
+++	u8 sta_addr[ETH_ALEN];
+++	u8 flags;
++ 
++ 	spin_lock(&tx_ring->tx_idr_lock);
++ 	msdu = idr_remove(&tx_ring->txbuf_idr, ts->msdu_id);
++@@ -375,13 +442,17 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
++ 	info = IEEE80211_SKB_CB(msdu);
++ 
++ 	ar = skb_cb->ar;
+++	/* info->status below overwrites skb_cb */
+++	vif = skb_cb->vif;
+++	flags = skb_cb->flags;
+++	memcpy(sta_addr, skb_cb->sta_addr, ETH_ALEN);
++ 
++ 	if (atomic_dec_and_test(&ar->dp.num_tx_pending))
++ 		wake_up(&ar->dp.tx_empty_waitq);
++ 
++ 	dma_unmap_single(ab->dev, skb_cb->paddr, msdu->len, DMA_TO_DEVICE);
++ 
++-	if (!skb_cb->vif) {
+++	if (!vif) {
++ 		ieee80211_free_txskb(ar->hw, msdu);
++ 		return;
++ 	}
++@@ -411,7 +482,8 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
++ 			   "dp_tx: failed to find the peer with peer_id %d\n",
++ 			    ts->peer_id);
++ 		spin_unlock_bh(&ab->base_lock);
++-		ieee80211_free_txskb(ar->hw, msdu);
+++		ath11k_dp_tx_drop(ar, ath11k_dp_tx_find_sta(vif, flags, sta_addr),
+++				  msdu);
++ 		return;
++ 	}
++ 	spin_unlock_bh(&ab->base_lock);
++@@ -597,6 +669,9 @@ static void ath11k_dp_tx_complete_msdu(s
++ 	struct ath11k_peer *peer;
++ 	struct ath11k_sta *arsta;
++ 	struct rate_info rate;
+++	struct ieee80211_vif *vif;
+++	u8 sta_addr[ETH_ALEN];
+++	u8 flags;
++ 
++ 	if (WARN_ON_ONCE(ts->buf_rel_source != HAL_WBM_REL_SRC_MODULE_TQM)) {
++ 		/* Must not happen */
++@@ -608,7 +683,7 @@ static void ath11k_dp_tx_complete_msdu(s
++ 	dma_unmap_single(ab->dev, skb_cb->paddr, msdu->len, DMA_TO_DEVICE);
++ 
++ 	if (unlikely(!rcu_access_pointer(ab->pdevs_active[ar->pdev_idx]))) {
++-		ieee80211_free_txskb(ar->hw, msdu);
+++		ath11k_dp_tx_drop_queued(ar, msdu);
++ 		return;
++ 	}
++ 
++@@ -617,6 +692,11 @@ static void ath11k_dp_tx_complete_msdu(s
++ 		return;
++ 	}
++ 
+++	/* info->status below overwrites skb_cb */
+++	vif = skb_cb->vif;
+++	flags = skb_cb->flags;
+++	memcpy(sta_addr, skb_cb->sta_addr, ETH_ALEN);
+++
++ 	info = IEEE80211_SKB_CB(msdu);
++ 	memset(&info->status, 0, sizeof(info->status));
++ 
++@@ -687,7 +767,8 @@ static void ath11k_dp_tx_complete_msdu(s
++ 			   "dp_tx: failed to find the peer with peer_id %d\n",
++ 			    ts->peer_id);
++ 		spin_unlock_bh(&ab->base_lock);
++-		ieee80211_free_txskb(ar->hw, msdu);
+++		ath11k_dp_tx_drop(ar, ath11k_dp_tx_find_sta(vif, flags, sta_addr),
+++				  msdu);
++ 		return;
++ 	}
++ 	arsta = ath11k_sta_to_arsta(peer->sta);
++--- a/drivers/net/wireless/ath/ath11k/dp_tx.h
+++++ b/drivers/net/wireless/ath/ath11k/dp_tx.h
++@@ -23,6 +23,8 @@ int ath11k_dp_tx(struct ath11k *ar, stru
++ 		 struct ath11k_sta *arsta, struct sk_buff *skb);
++ void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id);
++ void ath11k_dp_tx_free_pending(struct ath11k_base *ab);
+++void ath11k_dp_tx_drop(struct ath11k *ar, struct ieee80211_sta *sta,
+++		       struct sk_buff *msdu);
++ int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
++ 			      enum hal_reo_cmd_type type,
++ 			      struct ath11k_hal_reo_cmd *cmd,
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -6553,13 +6553,16 @@ static void ath11k_mac_op_tx(struct ieee
++ 		return;
++ 	}
++ 
++-	if (control->sta)
+++	if (control->sta) {
++ 		arsta = ath11k_sta_to_arsta(control->sta);
+++		memcpy(skb_cb->sta_addr, control->sta->addr, ETH_ALEN);
+++		skb_cb->flags |= ATH11K_SKB_STA;
+++	}
++ 
++ 	ret = ath11k_dp_tx(ar, arvif, arsta, skb);
++ 	if (unlikely(ret)) {
++ 		ath11k_warn(ar->ab, "failed to transmit frame %d\n", ret);
++-		ieee80211_free_txskb(ar->hw, skb);
+++		ath11k_dp_tx_drop(ar, control->sta, skb);
++ 	}
++ }
++ 
+diff --git a/package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-enable-airtime-queue-limits.patch b/package/kernel/mac80211/patches/ath11k/994-06-wifi-ath11k-enable-airtime-queue-limits.patch
+similarity index 83%
+rename from package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-enable-airtime-queue-limits.patch
+rename to package/kernel/mac80211/patches/ath11k/994-06-wifi-ath11k-enable-airtime-queue-limits.patch
+index d60ee566a5..0314e6a511 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-05-wifi-ath11k-enable-airtime-queue-limits.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-06-wifi-ath11k-enable-airtime-queue-limits.patch
+@@ -1,7 +1,7 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From 6662c24cd5b50106d1a6acbd490bc3a537fea46f Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:38 +0100
+-Subject: [PATCH] wifi: ath11k: enable airtime queue limits
++Date: Mon, 24 Aug 2026 15:38:03 +0200
++Subject: [PATCH ath-next v7 03/10] wifi: ath11k: enable airtime queue limits
+ 
+ Without NL80211_EXT_FEATURE_AQL, mac80211 applies no airtime queue limit,
+ and a saturated download moves every queued frame into the hardware TX
+@@ -18,8 +18,6 @@ With the series and the AP pinned to VHT MCS 0, a TCP download to one
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-3-julius@bairaktaris.de
+----
+ ---
+  drivers/net/wireless/ath/ath11k/dp_tx.c | 6 ++++++
+  drivers/net/wireless/ath/ath11k/mac.c   | 1 +
+@@ -27,7 +25,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-3-julius@bairaktaris.de
+ 
+ --- a/drivers/net/wireless/ath/ath11k/dp_tx.c
+ +++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
+-@@ -578,6 +578,12 @@ void ath11k_dp_tx_update_txcompl(struct
++@@ -650,6 +650,12 @@ void ath11k_dp_tx_update_txcompl(struct
+  			ath11k_mac_he_ru_tones_to_nl80211_he_ru_alloc(ru_tones);
+  	}
+  
+@@ -42,7 +40,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-3-julius@bairaktaris.de
+  
+ --- a/drivers/net/wireless/ath/ath11k/mac.c
+ +++ b/drivers/net/wireless/ath/ath11k/mac.c
+-@@ -10878,6 +10878,7 @@ static int __ath11k_mac_register(struct
++@@ -10881,6 +10881,7 @@ static int __ath11k_mac_register(struct
+  	ar->hw->sta_data_size = sizeof(struct ath11k_sta);
+  
+  	wiphy_ext_feature_set(ar->hw->wiphy, NL80211_EXT_FEATURE_CQM_RSSI_LIST);
+diff --git a/package/kernel/mac80211/patches/ath11k/994-06-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc-dp-stats.patch b/package/kernel/mac80211/patches/ath11k/994-07-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc_.patch
+similarity index 81%
+rename from package/kernel/mac80211/patches/ath11k/994-06-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc-dp-stats.patch
+rename to package/kernel/mac80211/patches/ath11k/994-07-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc_.patch
+index 89b3606ecf..2834d4faa0 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-06-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc-dp-stats.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-07-wifi-ath11k-report-the-pending-tx-MSDU-count-in-soc_.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From 2a555fb04468da33bc43e2301d4e45e430503e82 Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:39 +0100
+-Subject: [PATCH] wifi: ath11k: report the pending tx MSDU count in soc_dp_stats
++Date: Mon, 24 Aug 2026 15:38:03 +0200
++Subject: [PATCH ath-next v7 04/10] wifi: ath11k: report the pending tx MSDU
++ count in soc_dp_stats
+ 
+ Nothing shows ar->dp.num_tx_pending, the MSDUs the hardware has not
+ completed. Print it per radio in soc_dp_stats. Divided into the pending
+@@ -11,8 +12,6 @@ MSDU.
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-4-julius@bairaktaris.de
+----
+ ---
+  drivers/net/wireless/ath/ath11k/debugfs.c | 10 ++++++++++
+  1 file changed, 10 insertions(+)
+diff --git a/package/kernel/mac80211/patches/ath11k/994-07-wifi-ath11k-report-tx-airtime-and-enable-airtime-fairness.patch b/package/kernel/mac80211/patches/ath11k/994-08-wifi-ath11k-report-tx-airtime-and-enable-airtime-fai.patch
+similarity index 91%
+rename from package/kernel/mac80211/patches/ath11k/994-07-wifi-ath11k-report-tx-airtime-and-enable-airtime-fairness.patch
+rename to package/kernel/mac80211/patches/ath11k/994-08-wifi-ath11k-report-tx-airtime-and-enable-airtime-fai.patch
+index 040bc49761..2bf5232230 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-07-wifi-ath11k-report-tx-airtime-and-enable-airtime-fairness.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-08-wifi-ath11k-report-tx-airtime-and-enable-airtime-fai.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From 634dc27c22f7933b207f1f9ab541f46f1f78e584 Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:40 +0100
+-Subject: [PATCH] wifi: ath11k: report tx airtime and enable airtime fairness
++Date: Mon, 24 Aug 2026 15:38:04 +0200
++Subject: [PATCH ath-next v7 05/10] wifi: ath11k: report tx airtime and enable
++ airtime fairness
+ 
+ mac80211 charges the airtime deficit only through
+ ieee80211_sta_register_airtime(), which ath11k never calls, so with
+@@ -22,8 +23,6 @@ patch and succeeds after it.
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-5-julius@bairaktaris.de
+----
+ ---
+  drivers/net/wireless/ath/ath11k/dp_rx.c | 23 ++++++++++++++++++++++-
+  drivers/net/wireless/ath/ath11k/mac.c   |  2 ++
+@@ -78,7 +77,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-5-julius@bairaktaris.de
+  	/* PPDU stats reported for mgmt packet doesn't have valid tx bytes.
+ --- a/drivers/net/wireless/ath/ath11k/mac.c
+ +++ b/drivers/net/wireless/ath/ath11k/mac.c
+-@@ -10879,6 +10879,8 @@ static int __ath11k_mac_register(struct
++@@ -10882,6 +10882,8 @@ static int __ath11k_mac_register(struct
+  
+  	wiphy_ext_feature_set(ar->hw->wiphy, NL80211_EXT_FEATURE_CQM_RSSI_LIST);
+  	wiphy_ext_feature_set(ar->hw->wiphy, NL80211_EXT_FEATURE_AQL);
+diff --git a/package/kernel/mac80211/patches/ath11k/994-08-wifi-ath11k-schedule-TXQs-from-the-driver.patch b/package/kernel/mac80211/patches/ath11k/994-09-wifi-ath11k-schedule-TXQs-from-the-driver.patch
+similarity index 83%
+rename from package/kernel/mac80211/patches/ath11k/994-08-wifi-ath11k-schedule-TXQs-from-the-driver.patch
+rename to package/kernel/mac80211/patches/ath11k/994-09-wifi-ath11k-schedule-TXQs-from-the-driver.patch
+index 0fdb78be49..ffcf0eaf60 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-08-wifi-ath11k-schedule-TXQs-from-the-driver.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-09-wifi-ath11k-schedule-TXQs-from-the-driver.patch
+@@ -1,7 +1,7 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From df32445cce1f9c2178d145313061fcbfc1ad6f1e Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:41 +0100
+-Subject: [PATCH] wifi: ath11k: schedule TXQs from the driver
++Date: Mon, 24 Aug 2026 15:38:04 +0200
++Subject: [PATCH ath-next v7 06/10] wifi: ath11k: schedule TXQs from the driver
+ 
+ The wake_tx_queue handler serves only the txq mac80211 passes it, so
+ there is no deficit round robin between stations. Run the round in the
+@@ -18,16 +18,14 @@ Link: https://lore.kernel.org/all/20230501130725.7171-1-quic_tamizhr@quicinc.com
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+ ---
+----
+- drivers/net/wireless/ath/ath11k/core.h |  5 +++
+- drivers/net/wireless/ath/ath11k/mac.c  | 44 +++++++++++++++++++++++---
++ drivers/net/wireless/ath/ath11k/core.h |  5 ++++
++ drivers/net/wireless/ath/ath11k/mac.c  | 44 ++++++++++++++++++++++++++++++----
+  2 files changed, 44 insertions(+), 5 deletions(-)
+ 
+ --- a/drivers/net/wireless/ath/ath11k/core.h
+ +++ b/drivers/net/wireless/ath/ath11k/core.h
+-@@ -716,6 +716,11 @@ struct ath11k {
++@@ -718,6 +718,11 @@ struct ath11k {
+  	 */
+  	spinlock_t data_lock;
+  
+@@ -41,7 +39,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+  	struct ieee80211_channel *rx_channel;
+ --- a/drivers/net/wireless/ath/ath11k/mac.c
+ +++ b/drivers/net/wireless/ath/ath11k/mac.c
+-@@ -10302,13 +10302,12 @@ static int ath11k_mac_op_sta_state(struc
++@@ -10305,13 +10305,12 @@ static int ath11k_mac_op_sta_state(struc
+  	return ret;
+  }
+  
+@@ -57,7 +55,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+  	struct dp_tx_ring *tx_ring;
+  	struct hal_srng *tcl_ring;
+  	struct sk_buff *skb;
+-@@ -10321,6 +10320,10 @@ static void ath11k_mac_op_wake_tx_queue(
++@@ -10324,6 +10323,10 @@ static void ath11k_mac_op_wake_tx_queue(
+  	tx_ring = &ar->ab->dp.tx_ring[ring_id];
+  	tcl_ring = &ar->ab->hal.srng_list[tx_ring->tcl_data_ring.ring_id];
+  
+@@ -68,7 +66,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+  	while (1) {
+  		if (unlikely(test_bit(ATH11K_FLAG_CRASH_FLUSH,
+  				      &ar->ab->dev_flags)))
+-@@ -10334,7 +10337,7 @@ static void ath11k_mac_op_wake_tx_queue(
++@@ -10337,7 +10340,7 @@ static void ath11k_mac_op_wake_tx_queue(
+  
+  		if (num_free == 0) {
+  			spin_unlock_bh(&tx_ring->wake_tx_lock);
+@@ -77,7 +75,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+  		}
+  
+  		skb = ieee80211_tx_dequeue(hw, txq);
+-@@ -10347,6 +10350,34 @@ static void ath11k_mac_op_wake_tx_queue(
++@@ -10350,6 +10353,34 @@ static void ath11k_mac_op_wake_tx_queue(
+  
+  		spin_unlock_bh(&tx_ring->wake_tx_lock);
+  	}
+@@ -112,7 +110,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+  }
+  
+  static const struct ieee80211_ops ath11k_ops = {
+-@@ -11043,7 +11074,7 @@ int ath11k_mac_allocate(struct ath11k_ba
++@@ -11046,7 +11077,7 @@ int ath11k_mac_allocate(struct ath11k_ba
+  	struct ath11k *ar;
+  	struct ath11k_pdev *pdev;
+  	int ret;
+@@ -121,7 +119,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-6-julius@bairaktaris.de
+  
+  	if (test_bit(ATH11K_FLAG_REGISTERED, &ab->dev_flags))
+  		return 0;
+-@@ -11077,6 +11108,9 @@ int ath11k_mac_allocate(struct ath11k_ba
++@@ -11080,6 +11111,9 @@ int ath11k_mac_allocate(struct ath11k_ba
+  
+  		pdev->ar = ar;
+  		spin_lock_init(&ar->data_lock);
+diff --git a/package/kernel/mac80211/patches/ath11k/994-09-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch b/package/kernel/mac80211/patches/ath11k/994-10-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch
+similarity index 83%
+rename from package/kernel/mac80211/patches/ath11k/994-09-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch
+rename to package/kernel/mac80211/patches/ath11k/994-10-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch
+index bc0b110b61..06010510ed 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-09-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-10-wifi-ath11k-run-the-TXQ-scheduler-on-tx-completion.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From d20a3ee2d50e1f0200c468f8d3957a519be0319d Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:42 +0100
+-Subject: [PATCH] wifi: ath11k: run the TXQ scheduler on tx completion
++Date: Mon, 24 Aug 2026 15:38:04 +0200
++Subject: [PATCH ath-next v7 07/10] wifi: ath11k: run the TXQ scheduler on tx
++ completion
+ 
+ A station at its airtime queue limit gets airtime back only when the
+ hardware completes its frames, but ath11k starts a round only from
+@@ -24,17 +25,15 @@ At the default limits both arms reach 88 to 95 Mbit/s.
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+ ---
+----
+- drivers/net/wireless/ath/ath11k/dp_tx.c | 33 +++++++++++++++++++------
+- drivers/net/wireless/ath/ath11k/mac.c   |  7 ++++++
++ drivers/net/wireless/ath/ath11k/dp_tx.c | 33 ++++++++++++++++++++++++++-------
++ drivers/net/wireless/ath/ath11k/mac.c   |  7 +++++++
+  drivers/net/wireless/ath/ath11k/mac.h   |  1 +
+  3 files changed, 34 insertions(+), 7 deletions(-)
+ 
+ --- a/drivers/net/wireless/ath/ath11k/dp_tx.c
+ +++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
+-@@ -286,7 +286,8 @@ fail_remove_idr:
++@@ -346,7 +346,8 @@ static void ath11k_dp_tx_drop_queued(str
+  
+  static void ath11k_dp_tx_free_txbuf(struct ath11k_base *ab, u8 mac_id,
+  				    int msdu_id,
+@@ -44,16 +43,16 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  {
+  	struct ath11k *ar;
+  	struct sk_buff *msdu;
+-@@ -307,6 +308,8 @@ static void ath11k_dp_tx_free_txbuf(stru
++@@ -367,6 +368,8 @@ static void ath11k_dp_tx_free_txbuf(stru
+  	dma_unmap_single(ab->dev, skb_cb->paddr, msdu->len, DMA_TO_DEVICE);
+  
+  	ar = ab->pdevs[mac_id].ar;
+ +	__set_bit(mac_id * IEEE80211_NUM_ACS + skb_get_queue_mapping(msdu),
+ +		  push);
+- 	ieee80211_free_txskb(ar->hw, msdu);
++ 	ath11k_dp_tx_drop_queued(ar, msdu);
+  
+  	if (atomic_dec_and_test(&ar->dp.num_tx_pending))
+-@@ -352,7 +355,8 @@ void ath11k_dp_tx_free_pending(struct at
++@@ -416,7 +419,8 @@ void ath11k_dp_tx_free_pending(struct at
+  static void
+  ath11k_dp_tx_htt_tx_complete_buf(struct ath11k_base *ab,
+  				 struct dp_tx_ring *tx_ring,
+@@ -63,16 +62,16 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  {
+  	struct ieee80211_tx_status status = {};
+  	struct sk_buff *msdu;
+-@@ -375,6 +379,8 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
+- 	info = IEEE80211_SKB_CB(msdu);
+- 
+- 	ar = skb_cb->ar;
++@@ -446,6 +450,8 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
++ 	vif = skb_cb->vif;
++ 	flags = skb_cb->flags;
++ 	memcpy(sta_addr, skb_cb->sta_addr, ETH_ALEN);
+ +	__set_bit(ar->pdev_idx * IEEE80211_NUM_ACS +
+ +		  skb_get_queue_mapping(msdu), push);
+  
+  	if (atomic_dec_and_test(&ar->dp.num_tx_pending))
+  		wake_up(&ar->dp.tx_empty_waitq);
+-@@ -426,7 +432,8 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
++@@ -498,7 +504,8 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
+  static void
+  ath11k_dp_tx_process_htt_tx_complete(struct ath11k_base *ab,
+  				     void *desc, u8 mac_id,
+@@ -82,7 +81,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  {
+  	struct htt_tx_wbm_completion *status_desc;
+  	struct ath11k_dp_htt_wbm_tx_status ts = {};
+-@@ -451,12 +458,12 @@ ath11k_dp_tx_process_htt_tx_complete(str
++@@ -523,12 +530,12 @@ ath11k_dp_tx_process_htt_tx_complete(str
+  		else
+  			ts.peer_id = HTT_INVALID_PEER_ID;
+  
+@@ -97,7 +96,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  		break;
+  	case HAL_WBM_REL_HTT_TX_COMP_STATUS_MEC_NOTIFY:
+  		/* This event is to be handled only when the driver decides to
+-@@ -755,9 +762,10 @@ void ath11k_dp_tx_completion_handler(str
++@@ -836,9 +843,10 @@ void ath11k_dp_tx_completion_handler(str
+  	struct sk_buff *msdu;
+  	struct hal_tx_status ts = {};
+  	struct dp_tx_ring *tx_ring = &dp->tx_ring[ring_id];
+@@ -109,7 +108,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  
+  	spin_lock_bh(&status_ring->lock);
+  
+-@@ -801,7 +809,7 @@ void ath11k_dp_tx_completion_handler(str
++@@ -882,7 +890,7 @@ void ath11k_dp_tx_completion_handler(str
+  			ath11k_dp_tx_process_htt_tx_complete(ab,
+  							     (void *)tx_status,
+  							     mac_id, msdu_id,
+@@ -118,7 +117,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  			continue;
+  		}
+  
+-@@ -817,12 +825,23 @@ void ath11k_dp_tx_completion_handler(str
++@@ -898,12 +906,23 @@ void ath11k_dp_tx_completion_handler(str
+  		spin_unlock(&tx_ring->tx_idr_lock);
+  
+  		ar = ab->pdevs[mac_id].ar;
+@@ -144,7 +143,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-7-julius@bairaktaris.de
+  int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
+ --- a/drivers/net/wireless/ath/ath11k/mac.c
+ +++ b/drivers/net/wireless/ath/ath11k/mac.c
+-@@ -10380,6 +10380,13 @@ static void ath11k_mac_op_wake_tx_queue(
++@@ -10383,6 +10383,13 @@ static void ath11k_mac_op_wake_tx_queue(
+  	ath11k_mac_schedule_txq(hw->priv, txq->ac);
+  }
+  
+diff --git a/package/kernel/mac80211/patches/ath11k/994-10-wifi-ath11k-charge-received-airtime-to-the-station-deficit.patch b/package/kernel/mac80211/patches/ath11k/994-11-wifi-ath11k-charge-received-airtime-to-the-station-d.patch
+similarity index 90%
+rename from package/kernel/mac80211/patches/ath11k/994-10-wifi-ath11k-charge-received-airtime-to-the-station-deficit.patch
+rename to package/kernel/mac80211/patches/ath11k/994-11-wifi-ath11k-charge-received-airtime-to-the-station-d.patch
+index c895930abc..78209d3d25 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-10-wifi-ath11k-charge-received-airtime-to-the-station-deficit.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-11-wifi-ath11k-charge-received-airtime-to-the-station-d.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From c8cd113b37baa9460cb335f34485926475f3b9d6 Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:43 +0100
+-Subject: [PATCH] wifi: ath11k: charge received airtime to the station deficit
++Date: Mon, 24 Aug 2026 15:38:05 +0200
++Subject: [PATCH ath-next v7 08/10] wifi: ath11k: charge received airtime to
++ the station deficit
+ 
+ mac80211 charges received airtime to the same deficit, as AIRTIME_USE_RX
+ is set by default, but ath11k reports none. Register each received
+@@ -18,8 +19,6 @@ uploads marked BE left it unchanged in 3 of 3.
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-8-julius@bairaktaris.de
+----
+ ---
+  drivers/net/wireless/ath/ath11k/dp_rx.c | 11 +++++++++++
+  drivers/net/wireless/ath/ath11k/mac.c   |  1 +
+diff --git a/package/kernel/mac80211/patches/ath11k/994-11-wifi-ath11k-stop-a-scheduling-round-when-the-hardware-is-ful.patch b/package/kernel/mac80211/patches/ath11k/994-12-wifi-ath11k-stop-a-scheduling-round-when-the-hardwar.patch
+similarity index 88%
+rename from package/kernel/mac80211/patches/ath11k/994-11-wifi-ath11k-stop-a-scheduling-round-when-the-hardware-is-ful.patch
+rename to package/kernel/mac80211/patches/ath11k/994-12-wifi-ath11k-stop-a-scheduling-round-when-the-hardwar.patch
+index 8ea8780acb..983bea8a0f 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-11-wifi-ath11k-stop-a-scheduling-round-when-the-hardware-is-ful.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-12-wifi-ath11k-stop-a-scheduling-round-when-the-hardwar.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From 8dbc8fe1bb819749691cda6d290cea4c03c8962e Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:44 +0100
+-Subject: [PATCH] wifi: ath11k: stop a scheduling round when the hardware is full
++Date: Mon, 24 Aug 2026 15:38:05 +0200
++Subject: [PATCH ath-next v7 09/10] wifi: ath11k: stop a scheduling round when
++ the hardware is full
+ 
+ A round dequeues a frame from mac80211 before ath11k_dp_tx() can refuse
+ it, and ath11k_mac_tx() then frees it. ath11k_dp_tx() returns -ENOSPC
+@@ -28,20 +29,18 @@ pending, a refused frame is dropped and the round goes on, as before.
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+ ---
+----
+- drivers/net/wireless/ath/ath11k/core.h  |  2 +
++ drivers/net/wireless/ath/ath11k/core.h  |  2 ++
+  drivers/net/wireless/ath/ath11k/dp.c    |  1 +
+- drivers/net/wireless/ath/ath11k/dp.h    |  6 ++-
+- drivers/net/wireless/ath/ath11k/dp_tx.c | 55 +++++++++++++++++++++----
++ drivers/net/wireless/ath/ath11k/dp.h    |  6 +++-
++ drivers/net/wireless/ath/ath11k/dp_tx.c | 55 ++++++++++++++++++++++++++++-----
+  drivers/net/wireless/ath/ath11k/dp_tx.h |  1 +
+- drivers/net/wireless/ath/ath11k/mac.c   | 54 ++++++++++++++++++++----
++ drivers/net/wireless/ath/ath11k/mac.c   | 54 +++++++++++++++++++++++++++-----
+  6 files changed, 103 insertions(+), 16 deletions(-)
+ 
+ --- a/drivers/net/wireless/ath/ath11k/core.h
+ +++ b/drivers/net/wireless/ath/ath11k/core.h
+-@@ -720,6 +720,8 @@ struct ath11k {
++@@ -722,6 +722,8 @@ struct ath11k {
+  	 * other contexts that drive it
+  	 */
+  	spinlock_t txq_lock[IEEE80211_NUM_ACS];
+@@ -134,7 +133,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  	spin_unlock_bh(&tx_ring->tx_idr_lock);
+  
+  	if (tcl_ring_retry)
+-@@ -294,7 +325,7 @@ static void ath11k_dp_tx_free_txbuf(stru
++@@ -354,7 +385,7 @@ static void ath11k_dp_tx_free_txbuf(stru
+  	struct ath11k_skb_cb *skb_cb;
+  
+  	spin_lock(&tx_ring->tx_idr_lock);
+@@ -143,7 +142,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  	spin_unlock(&tx_ring->tx_idr_lock);
+  
+  	if (unlikely(!msdu)) {
+-@@ -338,7 +369,7 @@ void ath11k_dp_tx_free_pending(struct at
++@@ -400,7 +431,7 @@ void ath11k_dp_tx_free_pending(struct at
+  
+  		spin_lock_bh(&tx_ring->tx_idr_lock);
+  		idr_for_each_entry(&tx_ring->txbuf_idr, msdu, msdu_id) {
+@@ -152,8 +151,8 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  			__skb_queue_tail(&pending, msdu);
+  		}
+  		spin_unlock_bh(&tx_ring->tx_idr_lock);
+-@@ -366,7 +397,7 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
+- 	struct ath11k_peer *peer;
++@@ -433,7 +464,7 @@ ath11k_dp_tx_htt_tx_complete_buf(struct
++ 	u8 flags;
+  
+  	spin_lock(&tx_ring->tx_idr_lock);
+ -	msdu = idr_remove(&tx_ring->txbuf_idr, ts->msdu_id);
+@@ -161,7 +160,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  	spin_unlock(&tx_ring->tx_idr_lock);
+  
+  	if (unlikely(!msdu)) {
+-@@ -814,7 +845,7 @@ void ath11k_dp_tx_completion_handler(str
++@@ -895,7 +926,7 @@ void ath11k_dp_tx_completion_handler(str
+  		}
+  
+  		spin_lock(&tx_ring->tx_idr_lock);
+@@ -170,7 +169,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  		if (unlikely(!msdu)) {
+  			ath11k_warn(ab, "tx completion for unknown msdu_id %d\n",
+  				    msdu_id);
+-@@ -837,8 +868,18 @@ void ath11k_dp_tx_completion_handler(str
++@@ -918,8 +949,18 @@ void ath11k_dp_tx_completion_handler(str
+  	/* A completion returns the airtime the frame was charged, which is
+  	 * what an airtime-limited station in that access category is waiting
+  	 * on. The arrivals that would otherwise start a round are themselves
+@@ -199,7 +198,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+ +bool ath11k_dp_tx_idr_has_room(struct dp_tx_ring *tx_ring);
+  void ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id);
+  void ath11k_dp_tx_free_pending(struct ath11k_base *ab);
+- int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
++ void ath11k_dp_tx_drop(struct ath11k *ar, struct ieee80211_sta *sta,
+ --- a/drivers/net/wireless/ath/ath11k/mac.c
+ +++ b/drivers/net/wireless/ath/ath11k/mac.c
+ @@ -6517,9 +6517,9 @@ static int ath11k_mac_mgmt_tx(struct ath
+@@ -223,10 +222,10 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+ +		return ret;
+  	}
+  
+- 	if (control->sta)
+-@@ -6562,6 +6562,15 @@ static void ath11k_mac_op_tx(struct ieee
++ 	if (control->sta) {
++@@ -6565,6 +6565,15 @@ static void ath11k_mac_op_tx(struct ieee
+  		ath11k_warn(ar->ab, "failed to transmit frame %d\n", ret);
+- 		ieee80211_free_txskb(ar->hw, skb);
++ 		ath11k_dp_tx_drop(ar, control->sta, skb);
+  	}
+ +
+ +	return ret;
+@@ -240,7 +239,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  }
+  
+  void ath11k_mac_drain_tx(struct ath11k *ar)
+-@@ -10303,6 +10312,26 @@ static int ath11k_mac_op_sta_state(struc
++@@ -10306,6 +10315,26 @@ static int ath11k_mac_op_sta_state(struc
+  	return ret;
+  }
+  
+@@ -267,7 +266,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  static int ath11k_mac_tx_push_txq(struct ath11k *ar, struct ieee80211_txq *txq)
+  {
+  	struct ieee80211_tx_control control = {
+-@@ -10314,6 +10343,7 @@ static int ath11k_mac_tx_push_txq(struct
++@@ -10317,6 +10346,7 @@ static int ath11k_mac_tx_push_txq(struct
+  	struct sk_buff *skb;
+  	u32 ring_selector;
+  	int num_free;
+@@ -275,7 +274,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  	u8 ring_id;
+  
+  	ring_selector = ar->ab->hw_params.hw_ops->get_ring_selector(txq->ac);
+-@@ -10323,7 +10353,9 @@ static int ath11k_mac_tx_push_txq(struct
++@@ -10326,7 +10356,9 @@ static int ath11k_mac_tx_push_txq(struct
+  
+  	/* ieee80211_tx_dequeue() applies the airtime queue limit, so a
+  	 * selection ends where that limit binds or the queue empties. A full
+@@ -286,7 +285,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  	 */
+  	while (1) {
+  		if (unlikely(test_bit(ATH11K_FLAG_CRASH_FLUSH,
+-@@ -10336,9 +10368,11 @@ static int ath11k_mac_tx_push_txq(struct
++@@ -10339,9 +10371,11 @@ static int ath11k_mac_tx_push_txq(struct
+  		num_free = ath11k_hal_srng_src_num_free(ar->ab, tcl_ring, true);
+  		spin_unlock_bh(&tcl_ring->lock);
+  
+@@ -300,7 +299,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-9-julius@bairaktaris.de
+  		}
+  
+  		skb = ieee80211_tx_dequeue(hw, txq);
+-@@ -10347,9 +10381,13 @@ static int ath11k_mac_tx_push_txq(struct
++@@ -10350,9 +10384,13 @@ static int ath11k_mac_tx_push_txq(struct
+  			break;
+  		}
+  
+diff --git a/package/kernel/mac80211/patches/ath11k/994-12-wifi-ath11k-budget-the-tx-completion-handler.patch b/package/kernel/mac80211/patches/ath11k/994-13-wifi-ath11k-budget-the-tx-completion-handler.patch
+similarity index 84%
+rename from package/kernel/mac80211/patches/ath11k/994-12-wifi-ath11k-budget-the-tx-completion-handler.patch
+rename to package/kernel/mac80211/patches/ath11k/994-13-wifi-ath11k-budget-the-tx-completion-handler.patch
+index b46e5a7d87..82651432bb 100755
+--- a/package/kernel/mac80211/patches/ath11k/994-12-wifi-ath11k-budget-the-tx-completion-handler.patch
++++ b/package/kernel/mac80211/patches/ath11k/994-13-wifi-ath11k-budget-the-tx-completion-handler.patch
+@@ -1,7 +1,8 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From b21503095342efa43d46f589b39ea09011b8c682 Mon Sep 17 00:00:00 2001
+ From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 19:11:45 +0100
+-Subject: [PATCH] wifi: ath11k: budget the tx completion handler
++Date: Mon, 24 Aug 2026 15:38:06 +0200
++Subject: [PATCH ath-next v7 10/10] wifi: ath11k: budget the tx completion
++ handler
+ 
+ ath11k_dp_tx_completion_handler() reaps the whole release ring, and
+ ath11k_dp_service_srng() charges none of it against the NAPI budget,
+@@ -17,8 +18,6 @@ segments with this patch against 8, 644 and 296 without.
+ Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.9.0.1-02146-QCAHKSWPL_SILICONZ-1
+ 
+ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122181145.1015729-10-julius@bairaktaris.de
+----
+ ---
+  drivers/net/wireless/ath/ath11k/dp.c    | 10 ++++++++--
+  drivers/net/wireless/ath/ath11k/dp_tx.c | 11 +++++++++--
+@@ -46,7 +45,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-10-julius@bairaktaris.de
+  	if (ab->hw_params.ring_mask->rx_err[grp_id]) {
+ --- a/drivers/net/wireless/ath/ath11k/dp_tx.c
+ +++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
+-@@ -784,7 +784,8 @@ static inline void ath11k_dp_tx_status_p
++@@ -865,7 +865,8 @@ static inline void ath11k_dp_tx_status_p
+  		ts->rate_stats = 0;
+  }
+  
+@@ -56,7 +55,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-10-julius@bairaktaris.de
+  {
+  	struct ath11k *ar;
+  	struct ath11k_dp *dp = &ab->dp;
+-@@ -794,6 +795,7 @@ void ath11k_dp_tx_completion_handler(str
++@@ -875,6 +876,7 @@ void ath11k_dp_tx_completion_handler(str
+  	struct hal_tx_status ts = {};
+  	struct dp_tx_ring *tx_ring = &dp->tx_ring[ring_id];
+  	unsigned long push = 0;
+@@ -64,7 +63,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-10-julius@bairaktaris.de
+  	u32 *desc;
+  	u32 msdu_id;
+  	u8 mac_id, i;
+-@@ -822,10 +824,13 @@ void ath11k_dp_tx_completion_handler(str
++@@ -903,10 +905,13 @@ void ath11k_dp_tx_completion_handler(str
+  
+  	spin_unlock_bh(&status_ring->lock);
+  
+@@ -79,7 +78,7 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-10-julius@bairaktaris.de
+  		tx_ring->tx_status_tail =
+  			ATH11K_TX_COMPL_NEXT(tx_ring->tx_status_tail);
+  		tx_status = &tx_ring->tx_status[tx_ring->tx_status_tail];
+-@@ -883,6 +888,8 @@ void ath11k_dp_tx_completion_handler(str
++@@ -964,6 +969,8 @@ void ath11k_dp_tx_completion_handler(str
+  	for_each_set_bit(i, &push, ab->num_radios * IEEE80211_NUM_ACS)
+  		ath11k_mac_tx_push_pending(ab->pdevs[i / IEEE80211_NUM_ACS].ar,
+  					   i % IEEE80211_NUM_ACS);
+@@ -98,5 +97,5 @@ Link: https://lore.kernel.org/r/20261122181145.1015729-10-julius@bairaktaris.de
+ +int ath11k_dp_tx_completion_handler(struct ath11k_base *ab, int ring_id,
+ +				    int budget);
+  void ath11k_dp_tx_free_pending(struct ath11k_base *ab);
+- int ath11k_dp_tx_send_reo_cmd(struct ath11k_base *ab, struct dp_rx_tid *rx_tid,
+- 			      enum hal_reo_cmd_type type,
++ void ath11k_dp_tx_drop(struct ath11k *ar, struct ieee80211_sta *sta,
++ 		       struct sk_buff *msdu);
+diff --git a/package/kernel/mac80211/patches/ath11k/994-14-wifi-ath11k-keep-a-lone-low-rate-PPDU-from-the-rate-given-to-mac80211.patch b/package/kernel/mac80211/patches/ath11k/994-14-wifi-ath11k-keep-a-lone-low-rate-PPDU-from-the-rate-given-to-mac80211.patch
+new file mode 100755
+index 0000000000..7897cca28c
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/994-14-wifi-ath11k-keep-a-lone-low-rate-PPDU-from-the-rate-given-to-mac80211.patch
+@@ -0,0 +1,140 @@
++From aede0b97fc0b5853a5dfa4eec9681b47362c71ab Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Sat, 28 Nov 2026 19:17:53 +0100
++Subject: [PATCH ath-next 2/3] wifi: ath11k: keep a lone low-rate PPDU from the
++ rate given to mac80211
++
++mac80211 estimates the airtime of each frame it dequeues from the rate
++of the station's last TX status, and AQL charges the station that
++estimate. ath11k reports the rate of the station's last PPDU, so one
++PPDU sent at a basic rate makes every frame dequeued until the next
++PPDU statistics cost tens of times its airtime, and AQL holds the
++station back for that time. On an IPQ8074 AP, 0.14 % of the data PPDUs
++to a station receiving 89 Mbit/s went out at 6 Mbit/s, about 11 a
++second.
++
++Keep a running average of the station's PPDU rates, and do not report
++a rate more than four times below it unless eight PPDUs in a row have
++one, so that a real drop of the rate still reaches mac80211 after eight
++PPDUs. The station's statistics still show the rate of each PPDU.
++
++
++Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.12-01460-QCAHKSWPL_SILICONZ-1
++
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.h  |  5 ++++
++ drivers/net/wireless/ath/ath11k/dp_rx.c |  2 +-
++ drivers/net/wireless/ath/ath11k/dp_tx.c |  2 +-
++ drivers/net/wireless/ath/ath11k/mac.c   | 37 +++++++++++++++++++++++++
++ drivers/net/wireless/ath/ath11k/mac.h   |  2 ++
++ 5 files changed, 46 insertions(+), 2 deletions(-)
++
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -540,6 +540,8 @@ struct ath11k_per_ppdu_tx_stats {
++ };
++ 
++ DECLARE_EWMA(avg_rssi, 10, 8)
+++/* a bitrate in 100 kbit/s, over about the last 16 PPDUs */
+++DECLARE_EWMA(txrate, 4, 16)
++ 
++ struct ath11k_per_peer_cfr_capture {
++ 	enum ath11k_cfr_capture_method cfr_method;
++@@ -562,7 +564,10 @@ struct ath11k_sta {
++ 	struct work_struct set_4addr_wk;
++ 	struct rate_info txrate;
++ 	u32 peer_nss;
+++	/* the rate given to mac80211, ath11k_mac_sta_report_txrate() */
++ 	struct rate_info last_txrate;
+++	struct ewma_txrate txrate_avg;
+++	u8 txrate_low;
++ 	u64 rx_duration;
++ 	u64 tx_duration;
++ 	u64 tx_retries;
++--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
+++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
++@@ -1511,7 +1511,7 @@ ath11k_update_per_peer_tx_stats(struct a
++ 	if (tx_duration)
++ 		ieee80211_sta_register_airtime(sta, airtime_tid, tx_duration, 0);
++ 
++-	memcpy(&arsta->last_txrate, &arsta->txrate, sizeof(struct rate_info));
+++	ath11k_mac_sta_report_txrate(arsta);
++ 
++ 	/* PPDU stats reported for mgmt packet doesn't have valid tx bytes.
++ 	 * So skip peer stats update for mgmt packets.
++--- a/drivers/net/wireless/ath/ath11k/dp_tx.c
+++++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
++@@ -692,7 +692,7 @@ void ath11k_dp_tx_update_txcompl(struct
++ 	 * mac80211, which estimates airtime from it.
++ 	 */
++ 	if (ab->hw_params.single_pdev_only)
++-		arsta->last_txrate = arsta->txrate;
+++		ath11k_mac_sta_report_txrate(arsta);
++ 
++ 	if (ath11k_debugfs_is_extd_tx_stats_enabled(ar))
++ 		ath11k_debugfs_sta_add_tx_stats(arsta, peer_stats, rate_idx);
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -6635,6 +6635,43 @@ static void ath11k_mac_wait_reconfigure(
++ 				    ATH11K_RECONFIGURE_TIMEOUT_HZ);
++ }
++ 
+++/* A PPDU rate this many times below the average is an outlier, and this many
+++ * outliers in a row are the station's rate.
+++ */
+++#define ATH11K_TXRATE_OUTLIER_DIV	4
+++#define ATH11K_TXRATE_OUTLIER_RUN	8
+++
+++/**
+++ * ath11k_mac_sta_report_txrate() - set the rate given to mac80211
+++ * @arsta: the station, with the rate of its last PPDU in txrate
+++ *
+++ * mac80211 estimates the airtime of each frame it hands to the driver from
+++ * the rate of the last TX status, and AQL charges the station that
+++ * estimate. A single PPDU sent at a rate far below the station's usual
+++ * one, a basic rate for example, would multiply the charge of every frame
+++ * dequeued until the next PPDU is reported. Keep such a rate from the
+++ * reported one, unless ATH11K_TXRATE_OUTLIER_RUN PPDUs in a row have it.
+++ *
+++ * Context: holds ab->base_lock.
+++ */
+++void ath11k_mac_sta_report_txrate(struct ath11k_sta *arsta)
+++{
+++	unsigned long avg = ewma_txrate_read(&arsta->txrate_avg);
+++	u32 rate = cfg80211_calculate_bitrate(&arsta->txrate);
+++
+++	if (!rate)
+++		return;
+++
+++	ewma_txrate_add(&arsta->txrate_avg, rate);
+++
+++	if ((unsigned long)rate * ATH11K_TXRATE_OUTLIER_DIV < avg &&
+++	    ++arsta->txrate_low < ATH11K_TXRATE_OUTLIER_RUN)
+++		return;
+++
+++	arsta->txrate_low = 0;
+++	arsta->last_txrate = arsta->txrate;
+++}
+++
++ static int ath11k_mac_op_start(struct ieee80211_hw *hw)
++ {
++ 	struct ath11k *ar = hw->priv;
++--- a/drivers/net/wireless/ath/ath11k/mac.h
+++++ b/drivers/net/wireless/ath/ath11k/mac.h
++@@ -13,6 +13,7 @@
++ 
++ struct ath11k;
++ struct ath11k_base;
+++struct ath11k_sta;
++ 
++ struct ath11k_generic_iter {
++ 	struct ath11k *ar;
++@@ -161,6 +162,7 @@ struct ath11k *ath11k_mac_get_ar_by_vdev
++ struct ath11k *ath11k_mac_get_ar_by_pdev_id(struct ath11k_base *ab, u32 pdev_id);
++ 
++ void ath11k_mac_drain_tx(struct ath11k *ar);
+++void ath11k_mac_sta_report_txrate(struct ath11k_sta *arsta);
++ void ath11k_mac_tx_push_pending(struct ath11k *ar, u8 ac);
++ void ath11k_mac_peer_cleanup_all(struct ath11k *ar);
++ void ath11k_mac_tx_mgmt_pending_free(struct ath11k *ar);
+diff --git a/package/kernel/mac80211/patches/ath11k/994-15-wifi-ath11k-set-the-AQL-limits-of-a-station-from-its-PPDUs.patch b/package/kernel/mac80211/patches/ath11k/994-15-wifi-ath11k-set-the-AQL-limits-of-a-station-from-its-PPDUs.patch
+new file mode 100755
+index 0000000000..43df3a602e
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/994-15-wifi-ath11k-set-the-AQL-limits-of-a-station-from-its-PPDUs.patch
+@@ -0,0 +1,275 @@
++From b64831b7bd16a1cba3b1802f2680582a4e4538d5 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Sat, 28 Nov 2026 19:18:48 +0100
++Subject: [PATCH ath-next 3/3] wifi: ath11k: set the AQL limits of a station
++ from its PPDUs
++
++With the same 12 ms AQL high limit for every station, a station that
++the AP is the bottleneck for keeps up to 12 ms of airtime queued in
++the firmware, and each of its frames waits behind it. The firmware
++needs much less to stay busy: two of the station's PPDUs, one on the
++air and one being built, and the airtime of the frames on the air until
++their TX completion is reaped, which for a lone completion waits for
++the completion interrupt timer (1000 us).
++
++Set each station's high limit per access category with
++ieee80211_sta_set_aql_limits() from what the PPDU statistics show:
++
++  high = 2 x PPDU duration x charge per air time + 1000 us
++
++and at least 2 ms, with the low limit at half of it. mac80211 caps it
++at the radio's limit. The PPDU duration is the average fes_duration of
++the station's PPDUs. mac80211 charges a frame from the last reported
++rate and an assumed aggregate size, not from the PPDU it goes out in,
++so the PPDU term is scaled by what mac80211 charged for the frames
++dequeued for the station over 20 ms against the on-air time of the
++station's PPDUs that started in those 20 ms. A limit is only set when
++it moves by an eighth or more, and at most every 20 ms.
++
++
++Tested-on: IPQ8074 hw2.0 AHB WLAN.HK.2.12-01460-QCAHKSWPL_SILICONZ-1
++
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.h  |  33 +++++++
++ drivers/net/wireless/ath/ath11k/dp_rx.c | 125 ++++++++++++++++++++++++
++ drivers/net/wireless/ath/ath11k/mac.c   |  10 ++
++ 3 files changed, 168 insertions(+)
++
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -542,6 +542,38 @@ struct ath11k_per_ppdu_tx_stats {
++ DECLARE_EWMA(avg_rssi, 10, 8)
++ /* a bitrate in 100 kbit/s, over about the last 16 PPDUs */
++ DECLARE_EWMA(txrate, 4, 16)
+++/* over about the last 8 samples */
+++DECLARE_EWMA(aql, 4, 8)
+++
+++/**
+++ * struct ath11k_sta_aql - what sets the AQL limits of a station for an AC
+++ * @charged: the airtime mac80211 charged for the frames the driver
+++ *	dequeued, in usec; written under ar->txq_lock of the access category,
+++ *	and only the difference of two reads is used, so it may wrap
+++ * @ppdu_us: the on-air time of the station's PPDUs, in usec
+++ * @charge_per_air: the charge per usec of the station's on-air time, in
+++ *	1/1000
+++ * @win_start: start of the window @charge_per_air is sampled over, in usec
+++ *	of the firmware's PPDU start times
+++ * @win_air_us: on-air time of the PPDUs that started in the window
+++ * @win_charged: @charged at the start of the window
+++ * @win_on: the window has started
+++ * @high_us: the high limit last set
+++ * @set_jiffies: when @high_us was set
+++ *
+++ * All but @charged are protected by ab->base_lock.
+++ */
+++struct ath11k_sta_aql {
+++	u32 charged;
+++	struct ewma_aql ppdu_us;
+++	struct ewma_aql charge_per_air;
+++	u32 win_start;
+++	u32 win_air_us;
+++	u32 win_charged;
+++	bool win_on;
+++	u32 high_us;
+++	unsigned long set_jiffies;
+++};
++ 
++ struct ath11k_per_peer_cfr_capture {
++ 	enum ath11k_cfr_capture_method cfr_method;
++@@ -568,6 +600,7 @@ struct ath11k_sta {
++ 	struct rate_info last_txrate;
++ 	struct ewma_txrate txrate_avg;
++ 	u8 txrate_low;
+++	struct ath11k_sta_aql aql[IEEE80211_NUM_ACS];
++ 	u64 rx_duration;
++ 	u64 tx_duration;
++ 	u64 tx_retries;
++--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
+++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
++@@ -1364,6 +1364,112 @@ int ath11k_dp_htt_tlv_iter(struct ath11k
++ 	return 0;
++ }
++ 
+++/* The firmware keeps a station busy with this many of its PPDUs queued */
+++#define ATH11K_AQL_PPDUS		2
+++/* The lowest high limit set, in usec */
+++#define ATH11K_AQL_MIN_US		2000
+++/* charge_per_air is sampled over windows of this long */
+++#define ATH11K_AQL_WINDOW_US		20000
+++/* A longer window is the station going idle, and gives no sample */
+++#define ATH11K_AQL_IDLE_US		100000
+++/* The on-air time a window needs to give a sample */
+++#define ATH11K_AQL_MIN_AIR_US		2000
+++/* A smaller change of the high limit, or one this soon, is not set */
+++#define ATH11K_AQL_INTERVAL_MS		20
+++
+++static u8 ath11k_dp_tid_to_ac(u8 tid)
+++{
+++	switch (tid & 7) {
+++	case 1:
+++	case 2:
+++		return IEEE80211_AC_BK;
+++	case 4:
+++	case 5:
+++		return IEEE80211_AC_VI;
+++	case 6:
+++	case 7:
+++		return IEEE80211_AC_VO;
+++	default:
+++		return IEEE80211_AC_BE;
+++	}
+++}
+++
+++/**
+++ * ath11k_dp_aql_ppdu() - derive the AQL high limit of a station from a PPDU
+++ * @aql: the station's state for the access category of the PPDU
+++ * @start: the PPDU's start time, in usec of the firmware's clock
+++ * @air_us: the PPDU's on-air time, in usec
+++ * @high_us: the high limit to set
+++ *
+++ * The firmware keeps a station busy while it holds about two of its PPDUs,
+++ * one on the air and one being built, and mac80211 refunds the airtime of
+++ * the frames on the air only once their completion is reaped, which for a
+++ * lone completion waits for the TX completion interrupt timer. The high
+++ * limit is that need, in the usec of mac80211's charge that AQL compares:
+++ *
+++ *   high = ATH11K_AQL_PPDUS x ppdu_us x charge_per_air / 1000 + timer
+++ *
+++ * at least ATH11K_AQL_MIN_US. mac80211 charges a frame from the last
+++ * reported rate and an assumed aggregate, so its charge is not the on-air
+++ * time: charge_per_air is the airtime charged for the frames dequeued over
+++ * a window against the on-air time of the PPDUs that started in it.
+++ *
+++ * Context: holds ab->base_lock.
+++ *
+++ * Return: true when @high_us is to be set.
+++ */
+++static bool ath11k_dp_aql_ppdu(struct ath11k_sta_aql *aql, u32 start,
+++			       u32 air_us, u32 *high_us)
+++{
+++	u32 charged = READ_ONCE(aql->charged);
+++	unsigned long ratio;
+++	u32 elapsed, want;
+++	u64 sample;
+++
+++	ewma_aql_add(&aql->ppdu_us, air_us);
+++
+++	if (!aql->win_on) {
+++		aql->win_on = true;
+++		aql->win_start = start;
+++		aql->win_air_us = air_us;
+++		aql->win_charged = charged;
+++	} else {
+++		elapsed = start - aql->win_start;
+++		if (elapsed < ATH11K_AQL_WINDOW_US) {
+++			aql->win_air_us += air_us;
+++		} else {
+++			if (elapsed <= ATH11K_AQL_IDLE_US &&
+++			    aql->win_air_us >= ATH11K_AQL_MIN_AIR_US &&
+++			    charged != aql->win_charged) {
+++				sample = (u64)(charged - aql->win_charged) * 1000;
+++				sample = div_u64(sample, aql->win_air_us);
+++				ewma_aql_add(&aql->charge_per_air,
+++					     clamp_t(u64, sample, 50, 4000));
+++			}
+++			aql->win_start = start;
+++			aql->win_air_us = air_us;
+++			aql->win_charged = charged;
+++		}
+++	}
+++
+++	ratio = ewma_aql_read(&aql->charge_per_air) ?: 1000;
+++	want = ATH11K_AQL_PPDUS * ewma_aql_read(&aql->ppdu_us) * ratio / 1000 +
+++	       HAL_SRNG_INT_TIMER_THRESHOLD_TX;
+++	want = max_t(u32, want, ATH11K_AQL_MIN_US);
+++
+++	if (aql->high_us &&
+++	    (abs_diff(want, aql->high_us) < aql->high_us / 8 ||
+++	     time_before(jiffies, aql->set_jiffies +
+++			 msecs_to_jiffies(ATH11K_AQL_INTERVAL_MS))))
+++		return false;
+++
+++	aql->high_us = want;
+++	aql->set_jiffies = jiffies;
+++	*high_us = want;
+++
+++	return true;
+++}
+++
++ static void
++ ath11k_update_per_peer_tx_stats(struct ath11k *ar,
++ 				struct htt_ppdu_stats *ppdu_stats, u8 user)
++@@ -1384,6 +1490,9 @@ ath11k_update_per_peer_tx_stats(struct a
++ 	u8 tid = HTT_PPDU_STATS_NON_QOS_TID;
++ 	u8 airtime_tid;
++ 	bool is_ampdu = false;
+++	bool aql_set = false;
+++	u32 aql_high = 0;
+++	u8 aql_ac = 0;
++ 
++ 	if (!(usr_stats->tlv_flags & BIT(HTT_PPDU_STATS_TAG_USR_RATE)))
++ 		return;
++@@ -1511,6 +1620,18 @@ ath11k_update_per_peer_tx_stats(struct a
++ 	if (tx_duration)
++ 		ieee80211_sta_register_airtime(sta, airtime_tid, tx_duration, 0);
++ 
+++	/*
+++	 * The frames of every user of an MU PPDU are on the air for all of
+++	 * it, so the limit takes the whole duration.
+++	 */
+++	if (tid < HTT_PPDU_STATS_NON_QOS_TID && common->fes_duration_us) {
+++		aql_ac = ath11k_dp_tid_to_ac(tid);
+++		aql_set = ath11k_dp_aql_ppdu(&arsta->aql[aql_ac],
+++					     common->ppdu_start_tstmp_us,
+++					     common->fes_duration_us,
+++					     &aql_high);
+++	}
+++
++ 	ath11k_mac_sta_report_txrate(arsta);
++ 
++ 	/* PPDU stats reported for mgmt packet doesn't have valid tx bytes.
++@@ -1530,6 +1651,10 @@ ath11k_update_per_peer_tx_stats(struct a
++ 			ath11k_debugfs_sta_add_tx_stats(arsta, peer_stats, rate_idx);
++ 	}
++ 
+++	/* mac80211 frees the station once the peer has dropped it */
+++	if (aql_set)
+++		ieee80211_sta_set_aql_limits(sta, aql_ac, aql_high / 2, aql_high);
+++
++ 	spin_unlock_bh(&ab->base_lock);
++ 	rcu_read_unlock();
++ }
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -10378,6 +10378,7 @@ static int ath11k_mac_tx_push_txq(struct
++ 		.sta = txq->sta,
++ 	};
++ 	struct ieee80211_hw *hw = ar->hw;
+++	struct ath11k_sta_aql *aql = NULL;
++ 	struct dp_tx_ring *tx_ring;
++ 	struct hal_srng *tcl_ring;
++ 	struct sk_buff *skb;
++@@ -10386,6 +10387,11 @@ static int ath11k_mac_tx_push_txq(struct
++ 	int ret;
++ 	u8 ring_id;
++ 
+++	lockdep_assert_held(&ar->txq_lock[txq->ac]);
+++
+++	if (txq->sta)
+++		aql = &ath11k_sta_to_arsta(txq->sta)->aql[txq->ac];
+++
++ 	ring_selector = ar->ab->hw_params.hw_ops->get_ring_selector(txq->ac);
++ 	ring_id = ring_selector % ar->ab->hw_params.hal_params->num_tx_rings;
++ 	tx_ring = &ar->ab->dp.tx_ring[ring_id];
++@@ -10421,6 +10427,10 @@ static int ath11k_mac_tx_push_txq(struct
++ 			break;
++ 		}
++ 
+++		if (aql)
+++			WRITE_ONCE(aql->charged, aql->charged +
+++				   ieee80211_info_get_tx_time_est(IEEE80211_SKB_CB(skb)));
+++
++ 		ret = ath11k_mac_tx(hw, &control, skb);
++ 
++ 		spin_unlock_bh(&tx_ring->wake_tx_lock);
+diff --git a/package/kernel/mac80211/patches/subsys/514-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch b/package/kernel/mac80211/patches/subsys/514-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch
+deleted file mode 100755
+index f7c481aee2..0000000000
+--- a/package/kernel/mac80211/patches/subsys/514-wifi-mac80211-find-the-station-of-a-freed-802.3-frame-for-AQL.patch
++++ /dev/null
+@@ -1,56 +0,0 @@
+-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+-From: Julius Bairaktaris <julius@bairaktaris.de>
+-Date: Sun, 22 Nov 2026 16:05:41 +0100
+-Subject: [PATCH] wifi: mac80211: find the station of a freed 802.3 frame for AQL
+-
+-ieee80211_report_used_skb() returns a frame's pending airtime to the
+-station found from the 802.11 header. An encap offloaded frame starts
+-with its 802.3 header instead, so the lookup finds no station, the
+-station keeps the charge, and once its leaked airtime exceeds its limit
+-ieee80211_txq_airtime_check() stops scheduling it until it reassociates.
+-Drivers with AQL and encap offload reach this through
+-ieee80211_free_txskb() wherever they drop a frame without knowing its
+-station, for example when firmware recovery returns the frames it held.
+-
+-Look up an encap offloaded frame's station with
+-ieee80211_lookup_ra_sta(), as ieee80211_subif_start_xmit_8023() did on
+-transmit.
+-
+-Fixes: 50ff477a8639 ("mac80211: add 802.11 encapsulation offloading support")
+-Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+-Link: https://lore.kernel.org/r/20261122150541.3117507-1-julius@bairaktaris.de
+-[backport: status.c hunk only; backports 7.2 already exports
+- ieee80211_lookup_ra_sta() with three arguments. Felix Fietkau asked on
+- 23 Nov 2026 for a driver-side fix instead (the driver to pass the
+- station with the tx status, as 4-address mode needs); carried until
+- that lands]
+----
+---- a/net/mac80211/status.c
+-+++ b/net/mac80211/status.c
+-@@ -783,11 +783,24 @@ static void ieee80211_report_used_skb(st
+- 		acked = false;
+- 
+- 	if (tx_time_est) {
+--		struct sta_info *sta;
+-+		struct ieee80211_sub_if_data *sdata;
+-+		struct sta_info *sta = NULL;
+- 
+- 		rcu_read_lock();
+- 
+--		sta = sta_info_get_by_addrs(local, hdr->addr1, hdr->addr2);
+-+		/* An encap offloaded frame still starts with its 802.3
+-+		 * header; find its station as the transmit path did.
+-+		 */
+-+		if (!(info->flags & IEEE80211_TX_CTL_HW_80211_ENCAP)) {
+-+			sta = sta_info_get_by_addrs(local, hdr->addr1,
+-+						    hdr->addr2);
+-+		} else {
+-+			sdata = ieee80211_sdata_from_skb(local, skb);
+-+			if (!sdata ||
+-+			    ieee80211_lookup_ra_sta(sdata, skb, &sta) ||
+-+			    IS_ERR(sta))
+-+				sta = NULL;
+-+		}
+- 		ieee80211_sta_update_pending_airtime(local, sta,
+- 						     skb_get_queue_mapping(skb),
+- 						     tx_time_est,
+diff --git a/package/kernel/mac80211/patches/subsys/517-wifi-mac80211-let-a-driver-set-the-AQL-limits-of-a-station.patch b/package/kernel/mac80211/patches/subsys/517-wifi-mac80211-let-a-driver-set-the-AQL-limits-of-a-station.patch
+new file mode 100755
+index 0000000000..328b30ea32
+--- /dev/null
++++ b/package/kernel/mac80211/patches/subsys/517-wifi-mac80211-let-a-driver-set-the-AQL-limits-of-a-station.patch
+@@ -0,0 +1,201 @@
++From 1582e90ee4ebf7d5f3d02fc70e3ff0e054f21781 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Sat, 28 Nov 2026 19:17:16 +0100
++Subject: [PATCH ath-next 1/3] wifi: mac80211: let a driver set the AQL limits
++ of a station
++
++OpenWrt note: the posting's base has no aql_tx_completed field in struct
++airtime_info and has sta_from_pub(), which this tree does not have yet.
++The struct airtime_info hunk sits on the field of patch 508, the
++ieee80211_txq_airtime_check() hunk on its container_of() lookup, and
++ieee80211_sta_set_aql_limits() looks the station up with container_of()
++in place of sta_from_pub(). Otherwise the code is the posting's.
++
++Every station starts with the AQL limits of the radio, 5 ms low and
++12 ms high, and only debugfs changes them. The driver can know better
++how much airtime its hardware needs queued for one station. ath11k sees
++how long each station's PPDUs are and when their completions come back:
++a station that gets a 1 ms PPDU every 2 ms needs a few milliseconds
++queued, and every frame queued above that waits in the hardware.
++
++Add ieee80211_sta_set_aql_limits(). The limits are capped at the
++radio's, so a station cannot get past the AQL threshold any more than
++before, also after a write to the radio's aql_txq_limit file. Limits
++written to the station's aql file take precedence over the driver's.
++The writers take active_txq_lock; ieee80211_txq_airtime_check() reads
++the limits with READ_ONCE().
++
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ include/net/mac80211.h     | 21 +++++++++++++++++++++
++ net/mac80211/debugfs.c     | 19 +++++++++++++++----
++ net/mac80211/debugfs_sta.c |  8 ++++++--
++ net/mac80211/sta_info.c    | 37 +++++++++++++++++++++++++++++++++++++
++ net/mac80211/sta_info.h    |  7 +++++++
++ net/mac80211/tx.c          |  4 ++--
++ 6 files changed, 88 insertions(+), 8 deletions(-)
++
++--- a/include/net/mac80211.h
+++++ b/include/net/mac80211.h
++@@ -7155,6 +7155,27 @@ u32 ieee80211_txq_aql_pending(struct iee
++ 			      struct ieee80211_txq *txq);
++ 
++ /**
+++ * ieee80211_sta_set_aql_limits - set the AQL limits of a station
+++ *
+++ * A station starts with the AQL limits of the radio. A driver that knows
+++ * how much airtime its hardware needs queued for a station sets the
+++ * station's own limits for an access category here. They are capped at the
+++ * radio's limits for @ac, and @low_us at @high_us, so the radio's AQL
+++ * threshold keeps its meaning, also when the radio's limits are changed
+++ * through debugfs. Limits written to the station's aql debugfs file take
+++ * precedence over these.
+++ *
+++ * Context: May be called in atomic context.
+++ *
+++ * @pubsta: the station
+++ * @ac: the access category, IEEE80211_AC_*
+++ * @low_us: the low limit, in usec
+++ * @high_us: the high limit, in usec, not 0
+++ */
+++void ieee80211_sta_set_aql_limits(struct ieee80211_sta *pubsta, u8 ac,
+++				  u32 low_us, u32 high_us);
+++
+++/**
++  * ieee80211_iter_keys - iterate keys programmed into the device
++  * @hw: pointer obtained from ieee80211_alloc_hw()
++  * @vif: virtual interface to iterate, may be %NULL for all
++--- a/net/mac80211/debugfs.c
+++++ b/net/mac80211/debugfs.c
++@@ -297,17 +297,28 @@ static ssize_t aql_txq_limit_write(struc
++ 
++ 	guard(wiphy)(local->hw.wiphy);
++ 
+++	spin_lock_bh(&local->active_txq_lock[ac]);
++ 	local->aql_txq_limit_low[ac] = q_limit_low;
++ 	local->aql_txq_limit_high[ac] = q_limit_high;
++ 
++ 	list_for_each_entry(sta, &local->sta_list, list) {
+++		struct airtime_info *air_info = &sta->airtime[ac];
+++
+++		/* the driver's limits stay within the radio's */
+++		if (air_info->aql_limit_drv) {
+++			ieee80211_sta_apply_drv_aql_limits(local, air_info, ac);
+++			continue;
+++		}
+++
++ 		/* If a sta has customized queue limits, keep it */
++-		if (sta->airtime[ac].aql_limit_low == q_limit_low_old &&
++-		    sta->airtime[ac].aql_limit_high == q_limit_high_old) {
++-			sta->airtime[ac].aql_limit_low = q_limit_low;
++-			sta->airtime[ac].aql_limit_high = q_limit_high;
+++		if (!air_info->aql_limit_user &&
+++		    air_info->aql_limit_low == q_limit_low_old &&
+++		    air_info->aql_limit_high == q_limit_high_old) {
+++			WRITE_ONCE(air_info->aql_limit_low, q_limit_low);
+++			WRITE_ONCE(air_info->aql_limit_high, q_limit_high);
++ 		}
++ 	}
+++	spin_unlock_bh(&local->active_txq_lock[ac]);
++ 
++ 	return count;
++ }
++--- a/net/mac80211/debugfs_sta.c
+++++ b/net/mac80211/debugfs_sta.c
++@@ -488,8 +488,12 @@ static ssize_t sta_aql_write(struct file
++ 	if (ac >= IEEE80211_NUM_ACS)
++ 		return -EINVAL;
++ 
++-	sta->airtime[ac].aql_limit_low = q_limit_l;
++-	sta->airtime[ac].aql_limit_high = q_limit_h;
+++	spin_lock_bh(&sta->local->active_txq_lock[ac]);
+++	WRITE_ONCE(sta->airtime[ac].aql_limit_low, q_limit_l);
+++	WRITE_ONCE(sta->airtime[ac].aql_limit_high, q_limit_h);
+++	sta->airtime[ac].aql_limit_user = true;
+++	sta->airtime[ac].aql_limit_drv = false;
+++	spin_unlock_bh(&sta->local->active_txq_lock[ac]);
++ 
++ 	return count;
++ }
++--- a/net/mac80211/sta_info.c
+++++ b/net/mac80211/sta_info.c
++@@ -2494,6 +2494,43 @@ void ieee80211_sta_register_airtime(stru
++ }
++ EXPORT_SYMBOL(ieee80211_sta_register_airtime);
++ 
+++/* the limits the driver asked for, within the radio's; under active_txq_lock */
+++void ieee80211_sta_apply_drv_aql_limits(struct ieee80211_local *local,
+++					struct airtime_info *air_info, u8 ac)
+++{
+++	u32 high = min(air_info->aql_drv_high, local->aql_txq_limit_high[ac]);
+++	u32 low = min3(air_info->aql_drv_low, high,
+++		       local->aql_txq_limit_low[ac]);
+++
+++	lockdep_assert_held(&local->active_txq_lock[ac]);
+++
+++	WRITE_ONCE(air_info->aql_limit_low, low);
+++	WRITE_ONCE(air_info->aql_limit_high, high);
+++}
+++
+++void ieee80211_sta_set_aql_limits(struct ieee80211_sta *pubsta, u8 ac,
+++				  u32 low_us, u32 high_us)
+++{
+++	struct sta_info *sta = container_of(pubsta, struct sta_info, sta);
+++	struct ieee80211_local *local = sta->local;
+++	struct airtime_info *air_info;
+++
+++	if (WARN_ON_ONCE(ac >= IEEE80211_NUM_ACS || !high_us))
+++		return;
+++
+++	air_info = &sta->airtime[ac];
+++
+++	spin_lock_bh(&local->active_txq_lock[ac]);
+++	if (!air_info->aql_limit_user) {
+++		air_info->aql_drv_low = low_us;
+++		air_info->aql_drv_high = high_us;
+++		air_info->aql_limit_drv = true;
+++		ieee80211_sta_apply_drv_aql_limits(local, air_info, ac);
+++	}
+++	spin_unlock_bh(&local->active_txq_lock[ac]);
+++}
+++EXPORT_SYMBOL(ieee80211_sta_set_aql_limits);
+++
++ void __ieee80211_sta_recalc_aggregates(struct sta_info *sta, u16 active_links)
++ {
++ 	bool first = true;
++--- a/net/mac80211/sta_info.h
+++++ b/net/mac80211/sta_info.h
++@@ -144,8 +144,15 @@ struct airtime_info {
++ 	atomic_t aql_tx_completed; /* Estimated airtime of completed frames */
++ 	u32 aql_limit_low;
++ 	u32 aql_limit_high;
+++	u32 aql_drv_low;
+++	u32 aql_drv_high;
+++	bool aql_limit_drv;
+++	bool aql_limit_user;
++ };
++ 
+++void ieee80211_sta_apply_drv_aql_limits(struct ieee80211_local *local,
+++					struct airtime_info *air_info, u8 ac);
+++
++ void ieee80211_sta_update_pending_airtime(struct ieee80211_local *local,
++ 					  struct sta_info *sta, u8 ac,
++ 					  u16 tx_airtime, bool tx_completed,
++--- a/net/mac80211/tx.c
+++++ b/net/mac80211/tx.c
++@@ -4454,13 +4454,13 @@ bool ieee80211_txq_airtime_check(struct
++ 
++ 	sta = container_of(txq->sta, struct sta_info, sta);
++ 	if (atomic_read(&sta->airtime[txq->ac].aql_tx_pending) <
++-	    sta->airtime[txq->ac].aql_limit_low)
+++	    READ_ONCE(sta->airtime[txq->ac].aql_limit_low))
++ 		return true;
++ 
++ 	if (atomic_read(&local->aql_total_pending_airtime) <
++ 	    local->aql_threshold &&
++ 	    atomic_read(&sta->airtime[txq->ac].aql_tx_pending) <
++-	    sta->airtime[txq->ac].aql_limit_high)
+++	    READ_ONCE(sta->airtime[txq->ac].aql_limit_high))
++ 		return true;
++ 
++ 	return false;
