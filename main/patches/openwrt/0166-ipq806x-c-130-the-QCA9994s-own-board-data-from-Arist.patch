@@ -1,0 +1,184 @@
+From 7b874a88e06d031d932f05f41a818f4bcd6e0aba Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Sun, 29 Nov 2026 19:23:06 -0600
+Subject: [PATCH] ipq806x: c-130: the QCA9994s' own board data, from Arista's
+ slot 1
+
+B227. Both QCA9994 radios ask ath10k for board data with variant
+Mojo-C-130, but linux-firmware's QCA9984 board-2.bin has no such entry,
+so ath10k falls back to its generic bmi-board-id 1 and 2 entries. For
+the 2.4 GHz radio (OTP board id 2) that is byte for byte Arista's
+CUS260_2G file; for the 5 GHz radio (id 1) Arista's CUS239_5G file
+differs from it in the checksum, a header flag and two frequency
+boundaries near 5700-5720 MHz.
+
+A preinit hook, 85_mojo_c130_board_data, now reads both files from the
+Arista system in NAND slot 1 at the first boot after an install or a
+sysupgrade (ubiattach and unsquashfs: the kernel cannot mount Arista's
+xz squashfs), and writes linux-firmware's board-2.bin plus two
+Mojo-C-130 entries into the overlay, with a .source file next to it.
+ath10k then loads them. Nothing of Arista's is in the image. If slot 1
+cannot be read, it writes nothing and the generic entries stay, as
+today. squashfs-tools-unsquashfs joins the C-130's DEVICE_PACKAGES;
+ubi-utils is already in its image. The ipq-wifi-mojo_c-130 package is
+not used.
+
+Tested from RAM on the lab C-130 (build 219, 2026-11-27): both radios
+logged the Mojo-C-130 entries (crc32 c78094d7), and ath10k's tpc_stats
+matched the fallback's on 5 GHz channels 36-165 and 2.4 GHz 1-11. Not
+yet run from an image: the unsquashfs path, the first-boot run and no
+rerun at the next boot.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ .../lib/preinit/85_mojo_c130_board_data       | 123 ++++++++++++++++++
+ target/linux/ipq806x/image/generic.mk         |   2 +-
+ 2 files changed, 124 insertions(+), 1 deletion(-)
+ create mode 100644 target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data
+
+diff --git a/target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data b/target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data
+new file mode 100644
+index 0000000000..5700fd8f4d
+--- /dev/null
++++ b/target/linux/ipq806x/base-files/lib/preinit/85_mojo_c130_board_data
+@@ -0,0 +1,123 @@
++#!/bin/sh
++#
++# Arista C-130 (Mojo C-130): the two QCA9994s' own board data, from the
++# Arista system in NAND slot 1, before ath10k loads (B227).
++#
++# Both radios ask ath10k for variant "Mojo-C-130" (the DT's
++# qcom,ath10k-calibration-variant). linux-firmware's QCA9984 board-2.bin has
++# no such entry, so ath10k falls back to its generic bmi-board-id entries.
++# Qualcomm names these files by board id (the _v1_00N suffix, in the order of
++# Arista's lib/firmware/QCA9984/hw.1/.filenames), and the radios' OTP gives
++# the 5 GHz radio id 1 and the 2.4 GHz radio id 2. So this takes
++#   boardData_QCA9984_CUS239_5G_v1_001.bin  as board id 1
++#   boardData_QCA9984_CUS260_2G_v1_002.bin  as board id 2
++# from slot 1, and writes linux-firmware's board-2.bin plus those two entries,
++# under the Mojo-C-130 variant, into the overlay. Nothing of Arista's is in
++# the image. A .source file next to it records where the entries came from.
++#
++# It runs in preinit, after the overlay is mounted and before
++# /etc/init.d/boot loads ath10k. It does the work only when there is no
++# .source yet: the first boot after an install or a sysupgrade. If slot 1
++# cannot be read or the files are not there, it writes nothing, and ath10k
++# keeps linux-firmware's generic entries.
++#
++# Run by hand with BD_OUT=<dir>, it writes there instead and always runs
++# (a dry run: the overlay is not touched). BD_SRC=<dir> (tests only) takes
++# the two Arista files from <dir> instead of slot 1.
++#
++# Needs unsquashfs (squashfs-tools-unsquashfs, in DEVICE_PACKAGES) and
++# ubi-utils.
++
++c130_bd_log() {
++	echo "c130-board-data: $*" > /dev/kmsg 2>/dev/null
++	[ -n "$BD_OUT" ] && echo "c130-board-data: $*"
++}
++
++c130_bd_le32() {
++	printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $(($1 & 255)) $((($1 >> 8) & 255)) \
++		$((($1 >> 16) & 255)) $((($1 >> 24) & 255)))"
++}
++
++# padding to 4 bytes, with ath10k-bdencoder's padding byte
++c130_bd_pad4() {
++	local n=$(((4 - $1 % 4) % 4))
++	[ $n -eq 0 ] || printf 'mmm' | head -c $n
++}
++
++# one board-2.bin BOARD element: { 0, len, { 0 (NAME), len, name }, { 1 (DATA), len, data } }
++c130_bd_ie() {
++	local name="$1" file="$2" nlen dlen
++	nlen=${#name}
++	dlen=$(wc -c < "$file")
++	c130_bd_le32 0
++	c130_bd_le32 $((8 + nlen + (4 - nlen % 4) % 4 + 8 + dlen + (4 - dlen % 4) % 4))
++	c130_bd_le32 0; c130_bd_le32 $nlen; printf %s "$name"; c130_bd_pad4 $nlen
++	c130_bd_le32 1; c130_bd_le32 $dlen; cat "$file"; c130_bd_pad4 $dlen
++}
++
++# a QCA9984 board data file: 12064 bytes, its length field (LE 0x2f20) first
++c130_bd_ok() {
++	[ "$(wc -c < "$1" 2>/dev/null)" = 12064 ] && [ "$(head -c 2 "$1")" = " /" ]
++}
++
++c130_board_data() {
++	local dir=/lib/firmware/ath10k/QCA9984/hw1.0
++	local out=${BD_OUT:-$dir} src=/rom$dir/board-2.bin
++	local fw=lib/firmware/QCA9984/hw.1 f5=boardData_QCA9984_CUS239_5G_v1_001.bin f2=boardData_QCA9984_CUS260_2G_v1_002.bin
++	local mtd ubi vol v node tmp
++
++	grep -qa 'mojo,c-130' /proc/device-tree/compatible 2>/dev/null || return 0
++	[ -z "$BD_OUT" ] && [ -e "$dir/board-2.bin.source" ] && return 0
++	# no /rom when running from RAM (initramfs): the image's own file is the original
++	[ -s "$src" ] || src=$dir/board-2.bin
++	[ -s "$src" ] || return 0
++
++	tmp=$(mktemp -d /tmp/c130bd.XXXXXX)
++	if [ -n "$BD_SRC" ]; then
++		# test only: the two files from a directory, not from slot 1
++		mtd=test
++		cp "$BD_SRC/$f5" "$tmp/1.bin" 2>/dev/null
++		cp "$BD_SRC/$f2" "$tmp/2.bin" 2>/dev/null
++	else
++		mtd=$(sed -n 's/^mtd\([0-9]*\): [0-9a-f]* [0-9a-f]* "rootfs2"$/\1/p' /proc/mtd)
++		[ -n "$mtd" ] || { c130_bd_log "no rootfs2 partition; board data stays linux-firmware's"; rm -rf "$tmp"; return 0; }
++		ubi=$(ubiattach -m "$mtd" 2>/dev/null | sed -n 's/.*UBI device number \([0-9]*\).*/\1/p')
++		[ -n "$ubi" ] || { c130_bd_log "slot 1 (mtd$mtd) does not attach; board data stays linux-firmware's"; rm -rf "$tmp"; return 0; }
++		for v in /sys/class/ubi/ubi${ubi}_*; do
++			[ "$(cat "$v/name" 2>/dev/null)" = ubi_rootfs ] && vol=${v##*/}
++		done
++		if [ -n "$vol" ]; then
++			# Arista's squashfs stores xz compressor options the kernel
++			# rejects, so it cannot be mounted: unsquashfs reads it.
++			node=/dev/$vol
++			[ -c "$node" ] || mknod "$node" c $(sed 's/:/ /' /sys/class/ubi/$vol/dev)
++			unsquashfs -n -d "$tmp/fs" "$node" "$fw/$f5" "$fw/$f2" > /dev/null 2>&1
++			cp "$tmp/fs/$fw/$f5" "$tmp/1.bin" 2>/dev/null
++			cp "$tmp/fs/$fw/$f2" "$tmp/2.bin" 2>/dev/null
++		fi
++		ubidetach -d "$ubi" > /dev/null 2>&1
++	fi
++
++	if c130_bd_ok "$tmp/1.bin" && c130_bd_ok "$tmp/2.bin" && ! cmp -s "$tmp/1.bin" "$tmp/2.bin"; then
++		{
++			cat "$src"
++			c130_bd_ie "bus=pci,bmi-chip-id=0,bmi-board-id=1,variant=Mojo-C-130" "$tmp/1.bin"
++			c130_bd_ie "bus=pci,bmi-chip-id=0,bmi-board-id=2,variant=Mojo-C-130" "$tmp/2.bin"
++		} > "$tmp/board-2.bin"
++		mkdir -p "$out"
++		if cp "$tmp/board-2.bin" "$out/board-2.bin.tmp" && mv "$out/board-2.bin.tmp" "$out/board-2.bin"; then
++			echo "linux-firmware board-2.bin + Arista slot 1 (mtd$mtd) $fw/$f5 as bmi-board-id 1, $fw/$f2 as bmi-board-id 2, variant Mojo-C-130" \
++				> "$out/board-2.bin.source"
++			c130_bd_log "QCA9994 board data: Arista's $f5 (id 1, 5 GHz) and $f2 (id 2, 2.4 GHz) from slot 1"
++		fi
++	else
++		c130_bd_log "Arista's QCA9984 board files not found in slot 1 (mtd$mtd); board data stays linux-firmware's"
++	fi
++	rm -rf "$tmp"
++}
++
++if [ -n "$BD_OUT" ]; then
++	c130_board_data
++else
++	boot_hook_add preinit_main c130_board_data
++fi
+diff --git a/target/linux/ipq806x/image/generic.mk b/target/linux/ipq806x/image/generic.mk
+index b5ebe79bed..be85574463 100644
+--- a/target/linux/ipq806x/image/generic.mk
++++ b/target/linux/ipq806x/image/generic.mk
+@@ -357,7 +357,7 @@ define Device/mojo_c-130
+ 	DEVICE_ALT1_MODEL := AP420
+ 	DEVICE_DTS_CONFIG := config@2
+ 	DEVICE_PACKAGES := ath10k-firmware-qca988x ath10k-firmware-qca9984 \
+-		kmod-regulator-userspace-consumer
++		kmod-regulator-userspace-consumer squashfs-tools-unsquashfs
+ 	SOC := qcom-ipq8068
+ 	BLOCKSIZE := 128k
+ 	PAGESIZE := 2048
+-- 
+2.43.0
+
