@@ -1,0 +1,146 @@
+From d0e954b513098bf7765f1c062d9053ee4f997341 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Thu, 3 Dec 2026 13:18:43 -0600
+Subject: [PATCH] mac80211: ath11k: no uplink OFDMA or MU-MIMO on IPQ6018 APs
+
+B245. With an Intel BE200 client, the C-200's 5 GHz radio stopped
+transmitting for 0.6 to 0.9 s at a time, beacons included, so every
+station of the radio lost the time, and the BE200's downloads fell
+from about 300 to 30-250 Mbit/s. An air capture showed each stop
+beginning right after a Basic trigger that asked the BE200 for two
+spatial streams and got no answer; with the radio in VHT mode there
+were no triggers and no stops. ath11k turns uplink OFDMA on for every
+AP vdev, and nothing above the driver can turn it off.
+
+ath11k/995 leaves uplink OFDMA and MU-MIMO off on IPQ6018 AP vdevs:
+the radios of the W-318 and the C-200 (the W-318's QCN9074 keeps
+them). Station vdevs keep them too. Run from RAM on the C-200 with
+the BE200, stock driver first in the same hour: the stock driver sent
+2,315 triggers and had 43 transmit gaps of 250 ms or more (37 right
+after a Basic trigger), and a download averaged 148 Mbit/s; with 995
+there were no triggers and no gaps, downloads averaged 316, 296 and
+285 Mbit/s, the upload rose from 407 to 489 Mbit/s, and the radio
+stayed in HE. Bump PKG_RELEASE.
+
+Assisted-by: Claude:claude-opus-5-5
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...link-OFDMA-or-MU-MIMO-on-IPQ6018-APs.patch | 92 +++++++++++++++++++
+ 2 files changed, 93 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath11k/995-wifi-ath11k-no-uplink-OFDMA-or-MU-MIMO-on-IPQ6018-APs.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 5016458..b47dcd8 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=59
++PKG_RELEASE:=60
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/995-wifi-ath11k-no-uplink-OFDMA-or-MU-MIMO-on-IPQ6018-APs.patch b/package/kernel/mac80211/patches/ath11k/995-wifi-ath11k-no-uplink-OFDMA-or-MU-MIMO-on-IPQ6018-APs.patch
+new file mode 100644
+index 0000000..dee4673
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/995-wifi-ath11k-no-uplink-OFDMA-or-MU-MIMO-on-IPQ6018-APs.patch
+@@ -0,0 +1,92 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Thu, 3 Dec 2026 13:18:18 -0600
++Subject: [PATCH] wifi: ath11k: no uplink OFDMA or MU-MIMO on IPQ6018 access
++ points
++
++IPQ6018 firmware WLAN.HK.2.7.0.1-02409 can stop transmitting for 0.6
++to 0.9 s, beacons included, after a trigger frame that asks a station
++for an uplink it doesn't send. On a C-200 (IPQ6010) AP on 5 GHz with
++an Intel BE200 client, an air capture of 6.5 minutes had 64 gaps of
++250 ms or more in the AP's transmissions, and each began right after
++a trigger to the BE200: 62 Basic triggers for 2 spatial streams at
++HE-MCS 6 that got no answer, and 2 BSRP. During a gap the AP answered
++none of the BE200's RTS, BlockAck requests or data. None of 2,732
++Basic triggers for one stream at HE-MCS 11 was followed by a gap.
++Every station of the radio loses the time, and a station that keeps
++hitting it falls from about 300 to 30-250 Mbit/s.
++
++With the radio in VHT mode the AP sends no triggers, and there were
++no gaps in a join, three downloads and two idle minutes, against 35
++seconds with gaps in HE mode in the same hour.
++
++ath11k turns on uplink OFDMA, and uplink MU-MIMO when the BSS has
++full bandwidth UL MU-MIMO, for every vdev but a mesh point, and
++nothing above the driver can turn them off. Leave both off on
++IPQ6018 APs, so the firmware schedules no trigger-based uplink there
++and stations send with EDCA, as on a VHT AP. A station vdev keeps
++them: it answers triggers, it doesn't send them.
++
++Tested on the C-200 with the same BE200, the driver loaded from RAM,
++stock driver first, in one hour, each captured from a second AP's
++radio in monitor mode. Stock: 2,315 triggers to the BE200 (111 for 2
++streams) and 43 gaps of 250 ms or more in 8 minutes, 37 of them right
++after a Basic trigger; a 60 s download averaged 148 Mbit/s with 16 s
++under 100, and an idle BE200 still cost a gap every 25 s. With this
++change: no trigger frames and no gap in 6.8 minutes of three
++downloads, an upload and two idle minutes; the downloads averaged
++316, 296 and 285 Mbit/s, the upload went from 407 to 489 Mbit/s, and
++the radio stayed in HE (HE-MCS 9, 2 streams down).
++
++Assisted-by: Claude:claude-opus-5-5
++Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
++---
++ drivers/net/wireless/ath/ath11k/core.c |  1 +
++ drivers/net/wireless/ath/ath11k/hw.h   |  4 ++++
++ drivers/net/wireless/ath/ath11k/mac.c  | 11 ++++++++---
++ 3 files changed, 13 insertions(+), 3 deletions(-)
++
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -297,6 +297,7 @@
++ 		.cfr_num_stream_bufs = 0,
++ 		.cfr_stream_buf_size = 0,
++ 		.scan_prob_req_oui_broken = true,
+++		.ap_ul_mu_broken = true,
++ 	},
++ 	{
++ 		.name = "qca6390 hw2.0",
++--- a/drivers/net/wireless/ath/ath11k/hw.h
+++++ b/drivers/net/wireless/ath/ath11k/hw.h
++@@ -240,6 +240,10 @@
++ 	bool chan_info_nf_invalid;
++ 	/* the firmware breaks on WMI_SCAN_PROB_REQ_OUI: don't send it */
++ 	bool scan_prob_req_oui_broken;
+++	/* the firmware can stop transmitting after an uplink trigger that a
+++	 * station leaves unanswered: no uplink OFDMA or MU-MIMO on an AP
+++	 */
+++	bool ap_ul_mu_broken;
++ };
++ 
++ struct ath11k_hw_ops {
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -3019,10 +3019,15 @@
++ 	}
++ 
++ 	if (arvif->vif->type != NL80211_IFTYPE_MESH_POINT) {
++-		value |= FIELD_PREP(HE_MODE_DL_OFDMA, HE_DL_MUOFDMA_ENABLE) |
++-			 FIELD_PREP(HE_MODE_UL_OFDMA, HE_UL_MUOFDMA_ENABLE);
+++		bool ul_mu = arvif->vdev_type != WMI_VDEV_TYPE_AP ||
+++			     !ar->ab->hw_params.ap_ul_mu_broken;
++ 
++-		if (arvif->vif->bss_conf.he_full_ul_mumimo)
+++		value |= FIELD_PREP(HE_MODE_DL_OFDMA, HE_DL_MUOFDMA_ENABLE);
+++
+++		if (ul_mu)
+++			value |= FIELD_PREP(HE_MODE_UL_OFDMA, HE_UL_MUOFDMA_ENABLE);
+++
+++		if (ul_mu && arvif->vif->bss_conf.he_full_ul_mumimo)
++ 			value |= FIELD_PREP(HE_MODE_UL_MUMIMO, HE_UL_MUMIMO_ENABLE);
++ 
++ 		if (arvif->vif->bss_conf.he_su_beamformee)
+-- 
+2.43.0
+
