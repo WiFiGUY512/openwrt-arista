@@ -1,0 +1,167 @@
+From 2fda3003d49c276521d3a4ac79387aaa3361ff6c Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 7 Dec 2026 15:42:26 -0600
+Subject: [PATCH] mac80211: ath12k: DT frequency limits, and no scan during
+ firmware recovery
+
+Two ath12k fixes from bringing up an Arista O-435 (IPQ5332, two QCN9274
+cards) from RAM.
+
+ath12k/987 (B247): ath12k never read the ieee80211-freq-limit property
+of the device's DT node, which ath10k and ath11k honour. The O-435's
+2.4 GHz card runs single-MAC, and its board data also advertises 5 and
+6 GHz on four chains; a scan of the 5 GHz channels on it crashed the
+firmware on about every second scan. 987 calls
+wiphy_read_of_freq_limits() before ieee80211_register_hw(), so the
+channels outside the limit are disabled from the start and stay so
+across regulatory updates. A device whose DT has no such property (every
+device in the port today) is not affected.
+
+ath12k/988 (B248): a scan that arrived 2 s after a firmware restart,
+before mac80211's restart, went through ath12k_mac_op_change_vif_links()
+to a WMI send on CE memory not mapped again yet: kernel paging request
+in ath12k_hal_srng_access_begin(), panic. 988 has
+ath12k_mac_op_hw_scan() return -EBUSY while ATH12K_FLAG_RECOVERY is
+set. It is patch 2/5 of Jose Ignacio Tornos Martinez's series "fixes to
+improve MLO station stability" (not merged; code unchanged) and covers
+every ath12k device here, the C-460 included.
+
+Run from RAM on the O-435, its DT limiting the 2.4 GHz card to
+2400-2500 MHz: that card shows only its 2.4 GHz channels; 32 full scans
+on both cards with no firmware crash; three forced firmware crashes
+(simulate_fw_crash) with scans fired through each restart gave -EBUSY
+until the radio came back about 7 s later, then normal scans, no Oops.
+Both apply after 986 with or without the local 984/985. PKG_RELEASE
+goes to 63: 62 is the local C-460 image's, so the two builds'
+kmod-ath12k never carry the same version.
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...the-DT-ieee80211-freq-limit-property.patch | 51 +++++++++++++++++++
+ ...revent-scan-during-firmware-recovery.patch | 42 +++++++++++++++
+ 3 files changed, 94 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath12k/987-wifi-ath12k-support-the-DT-ieee80211-freq-limit-property.patch
+ create mode 100644 package/kernel/mac80211/patches/ath12k/988-wifi-ath12k-prevent-scan-during-firmware-recovery.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 73f5a42..4079b41 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=61
++PKG_RELEASE:=63
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath12k/987-wifi-ath12k-support-the-DT-ieee80211-freq-limit-property.patch b/package/kernel/mac80211/patches/ath12k/987-wifi-ath12k-support-the-DT-ieee80211-freq-limit-property.patch
+new file mode 100644
+index 0000000..7cf525f
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/987-wifi-ath12k-support-the-DT-ieee80211-freq-limit-property.patch
+@@ -0,0 +1,51 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Mon, 7 Dec 2026 13:00:00 -0600
++Subject: [PATCH] wifi: ath12k: support the DT ieee80211-freq-limit property
++
++ath10k and ath11k call wiphy_read_of_freq_limits() so a board can
++limit a radio to the channels its front end serves, but ath12k does
++not, and the property is ignored.
++
++This matters on the Arista O-435 (IPQ5332). The QCN9274 hw2.0 card on
++pcie@20000000 is the 2.4 GHz radio and runs single-MAC; its board data
++also advertises 5 and 6 GHz with four chains, and the card has no 5 GHz
++path: it never receives a 5 GHz BSS, and a scan that includes 5 GHz
++channels crashes the firmware (MHI RDDM) on about every second run with
++WLAN.WBE.1.6-01243. 2.4 GHz-only scans on the same card are clean.
++
++Call wiphy_read_of_freq_limits() just before ieee80211_register_hw(),
++as ath11k does, so a DT node such as
++
++	wifi@0,0 {
++		compatible = "pci17cb,1109";
++		reg = <0x00010000 0 0 0 0>;
++		ieee80211-freq-limit = <2400000 2500000>;
++	};
++
++leaves only the 2.4 GHz channels enabled. Channels that are disabled
++before registration keep IEEE80211_CHAN_DISABLED in orig_flags, so
++regulatory updates do not enable them again, and ath12k does not put
++disabled channels in the firmware's scan channel list. Without the
++property nothing changes.
++---
++ drivers/net/wireless/ath/ath12k/mac.c | 6 ++++++
++ 1 file changed, 6 insertions(+)
++
++diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
++index c2c0405..fc6ba62 100644
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -15009,6 +15009,12 @@ static int ath12k_mac_hw_register(struct ath12k_hw *ah)
++ 		goto err_cleanup_if_combs;
++ 	}
++ 
+++	/* Apply the optional ieee80211-freq-limit property of the device's
+++	 * DT node. The channels it excludes are marked disabled before
+++	 * registration, so they stay disabled across regulatory updates.
+++	 */
+++	wiphy_read_of_freq_limits(wiphy);
+++
++ 	/* Boot-time regulatory updates have already been processed.
++ 	 * Mark them as complete now, because after registration,
++ 	 * cfg80211 will notify us again if there are any pending hints.
+diff --git a/package/kernel/mac80211/patches/ath12k/988-wifi-ath12k-prevent-scan-during-firmware-recovery.patch b/package/kernel/mac80211/patches/ath12k/988-wifi-ath12k-prevent-scan-during-firmware-recovery.patch
+new file mode 100644
+index 0000000..627d400
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/988-wifi-ath12k-prevent-scan-during-firmware-recovery.patch
+@@ -0,0 +1,42 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Jose Ignacio Tornos Martinez <jtornosm@redhat.com>
++Date: Mon, 27 Jul 2026 18:44:59 +0200
++Subject: [PATCH] wifi: ath12k: prevent scan during firmware recovery
++
++ath12k_mac_op_hw_scan() does not check the recovery state. A scan
++requested through nl80211 while the firmware is still coming back up
++reaches structures that are not set up again yet and faults. Return
++-EBUSY while ATH12K_FLAG_RECOVERY is set; the scan can be requested
++again after the recovery.
++
++Patch 2/5 of the series "wifi: ath12k: fixes to improve MLO station
++stability" (not merged; the maintainer asked for a rebase). The code is
++unchanged; this message is shortened for the port.
++
++OpenWrt port note: on the Arista O-435 a scan started 2 s into a
++firmware reload faulted in ath12k_hal_srng_access_begin() via
++ath12k_mac_op_hw_scan() -> ath12k_mac_op_change_vif_links() ->
++ath12k_wmi_vdev_create(), and the kernel panicked (port bug B248).
++ATH12K_FLAG_RECOVERY is set from the RDDM notification until the end
++of ath12k_core_reconfigure_on_crash(), which covers that window.
++
++Link: https://lkml.iu.edu/2607.3/05794.html
++Signed-off-by: Jose Ignacio Tornos Martinez <jtornosm@redhat.com>
++---
++ drivers/net/wireless/ath/ath12k/mac.c | 3 +++
++ 1 file changed, 3 insertions(+)
++
++diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
++index c2c0405..a7d69ec 100644
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -5765,6 +5765,9 @@ int ath12k_mac_op_hw_scan(struct ieee80211_hw *hw,
++ 
++ 	lockdep_assert_wiphy(hw->wiphy);
++ 
+++	if (test_bit(ATH12K_FLAG_RECOVERY, &ah->radio[0].ab->dev_flags))
+++		return -EBUSY;
+++
++ 	chan_list = kzalloc_objs(*chan_list, hw_req->req.n_channels);
++ 	if (!chan_list)
++ 		return -ENOMEM;
+-- 
+2.43.0
+
