@@ -1,0 +1,244 @@
+From 6e3e55a5154a24d7191d3add9e9cc401d3ad37b0 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Tue, 8 Dec 2026 12:58:21 -0600
+Subject: [PATCH] mac80211: ath12k: no panic on a radio whose fw recovery
+ failed
+
+B255, B257: when a firmware recovery fails, ath12k leaves the radio
+shut down, with the DP state and the HAL memory freed, and mac80211
+still has the hardware and its interfaces. The next two things then
+panicked the kernel on the lab C-460.
+
+ath12k/994: removing an interface of that radio (hostapd stop,
+"wifi down") made ath12k_mac_vdev_delete() give a TX bank profile back
+from an array that was freed and NULL. The count is left alone now
+when there are no profiles.
+
+ath12k/995: unloading the driver stopped the device a second time, and
+ath12k_ce_cleanup_pipes() reaped the HTT pipe's CE source ring through
+its tail pointer address in the freed HAL memory. The reap is skipped
+now when that memory is not there.
+
+They are the two patches staged for ath-next as "wifi: ath12k: two
+faults on a radio whose firmware recovery failed". The radio still
+stays down until the driver is loaded again or the AP reboots.
+
+Tested on the lab C-460 (three QCN9274 cards) as a module swap on the
+running system, without 990 so that a recovery can be made to fail (a
+forced firmware assert, a loop of beacon updates started 1 s later:
+5 of 5 failed). Without 994, "wifi down" after two failed recoveries
+panicked. With 994, "wifi down" and "wifi up" 39 s after a failed
+recovery went through, and the unload after them panicked. With both,
+two rounds: failed recovery, "wifi down", unload, load; and failed
+recovery, unload with the interfaces up, load. No Oops, no warning
+from ath12k, and after each load all three cards were up, the failed
+one included. So a module reload brings such a radio back without a
+reboot.
+
+Applies after 0001-0170, 0172 and 0174; 0173 is the local C-460 commit
+(984/985). PKG_RELEASE 66 -> 67.
+
+Assisted-by: Claude:claude-mythos-5-2
+---
+ package/kernel/mac80211/Makefile              |  2 +-
+ ...bank-profile-after-a-failed-recovery.patch | 79 +++++++++++++++++
+ ...the-CE-rings-after-a-failed-recovery.patch | 88 +++++++++++++++++++
+ 3 files changed, 168 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath12k/994-wifi-ath12k-do-not-put-a-bank-profile-after-a-failed-recovery.patch
+ create mode 100644 package/kernel/mac80211/patches/ath12k/995-wifi-ath12k-do-not-reap-the-CE-rings-after-a-failed-recovery.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index a53ac98df5..7953e4827f 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=66
++PKG_RELEASE:=67
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath12k/994-wifi-ath12k-do-not-put-a-bank-profile-after-a-failed-recovery.patch b/package/kernel/mac80211/patches/ath12k/994-wifi-ath12k-do-not-put-a-bank-profile-after-a-failed-recovery.patch
+new file mode 100644
+index 0000000000..15634b098b
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/994-wifi-ath12k-do-not-put-a-bank-profile-after-a-failed-recovery.patch
+@@ -0,0 +1,79 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Tue, 8 Dec 2026 12:45:00 -0600
++Subject: [PATCH] wifi: ath12k: do not put a bank profile after a failed
++ recovery
++
++A firmware recovery frees the TX bank profiles with the rest of the DP
++state: ath12k_core_reconfigure_on_crash() calls
++ath12k_dp_cmn_device_deinit(), and ath12k_dp_cmn_device_init()
++allocates them again once the new firmware is started. If the recovery
++fails, before that point or after it, where the error path of
++ath12k_core_qmi_firmware_ready() frees them once more,
++dp->bank_profiles stays NULL.
++
++mac80211 is not told of the failure. The interfaces of before the
++crash are still there, with arvif->is_created set, and when one of
++them is removed ath12k_mac_vdev_delete() runs for it. The vdev delete
++command fails, and at its label err_vdev_del the function gives the
++bank profile of the interface back. The kernel reports a read from
++unreadable memory at virtual address 0000000000000004:
++
++ pc : ath12k_dp_tx_put_bank_profile+0x64/0xb4 [ath12k]
++ lr : ath12k_mac_11d_scan_stop+0x3ac/0x500 [ath12k]
++ Call trace:
++  ath12k_dp_tx_put_bank_profile+0x64/0xb4 [ath12k] (P)
++  ath12k_mac_11d_scan_stop+0x3ac/0x500 [ath12k]
++  ath12k_mac_op_remove_interface+0x80/0x1cc [ath12k]
++  drv_remove_interface+0xb0/0xc0 [mac80211]
++  ieee80211_del_virtual_monitor+0x6a0/0xb38 [mac80211]
++  ieee80211_stop+0x80/0x140 [mac80211]
++  __dev_close_many+0xc4/0x1e0
++  netif_close_many+0xa8/0x184
++  netif_close+0x3c/0x7c
++  dev_close+0x68/0xa0
++  nl80211_del_interface+0x40/0x84 [cfg80211]
++ Kernel panic - not syncing: Oops: Fatal exception in interrupt
++
++The modules have no symbols for their static functions here: the
++second frame is the call in ath12k_mac_vdev_delete(), the fifth is
++ieee80211_do_stop().
++
++That address is num_users of bank 0 in an array at NULL, and the
++decrement is done under spin_lock_bh(), so the fault ends in a panic.
++Seen on QCN9274 when hostapd removed its AP interfaces on an AP with
++two cards whose recoveries had failed 740 and 194 seconds before,
++with "failed to receive wmi unified ready event: -110".
++
++Leave the count alone when there are no profiles. With that the same
++removal went through 39 seconds after a failed recovery, and the
++interfaces of the card were gone.
++
++The change and this message were written with Claude, an AI coding
++assistant.
++
++Tested-on: QCN9274 hw2.0 PCI WLAN.WBE.1.6-01243-QCAHKSWPL_SILICONZ-1
++
++Fixes: d889913205cf ("wifi: ath12k: driver for Qualcomm Wi-Fi 7 devices")
++---
++ drivers/net/wireless/ath/ath12k/dp.c | 6 +++++-
++ 1 file changed, 5 insertions(+), 1 deletion(-)
++
++--- a/drivers/net/wireless/ath/ath12k/dp.c
+++++ b/drivers/net/wireless/ath/ath12k/dp.c
++@@ -386,7 +386,11 @@ inc_ref_and_return:
++ void ath12k_dp_tx_put_bank_profile(struct ath12k_dp *dp, u8 bank_id)
++ {
++ 	spin_lock_bh(&dp->tx_bank_lock);
++-	dp->bank_profiles[bank_id].num_users--;
+++	/* A firmware recovery frees the profiles. If it fails they stay
+++	 * freed, and the interfaces of before the crash are still there.
+++	 */
+++	if (dp->bank_profiles)
+++		dp->bank_profiles[bank_id].num_users--;
++ 	spin_unlock_bh(&dp->tx_bank_lock);
++ }
++ 
++-- 
++2.43.0
++
+diff --git a/package/kernel/mac80211/patches/ath12k/995-wifi-ath12k-do-not-reap-the-CE-rings-after-a-failed-recovery.patch b/package/kernel/mac80211/patches/ath12k/995-wifi-ath12k-do-not-reap-the-CE-rings-after-a-failed-recovery.patch
+new file mode 100644
+index 0000000000..1eb2827877
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/995-wifi-ath12k-do-not-reap-the-CE-rings-after-a-failed-recovery.patch
+@@ -0,0 +1,88 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Tue, 8 Dec 2026 12:45:00 -0600
++Subject: [PATCH] wifi: ath12k: do not reap the CE rings after a failed
++ recovery
++
++When a firmware recovery fails, ath12k_core_reconfigure_on_crash()
++frees the HAL memory with ath12k_hal_srng_deinit() and returns the
++error. Nothing sets the CE rings up again after that, so a CE source
++ring keeps the tp_addr that ath12k_hal_srng_setup() gave it, a pointer
++into hal->rdp, and that block is freed.
++
++Unloading the driver stops such a device once more.
++ath12k_core_hw_group_cleanup() calls ath12k_core_stop() for every
++device of the group, and ath12k_hif_stop() ends in
++ath12k_ce_cleanup_pipes(), which reaps the completed sends of the
++pipes that run without an interrupt. For that it reads the tail
++pointer of the ring:
++
++ Unable to handle kernel paging request at virtual address ffffffc095b45110
++ pc : ath12k_hal_srng_access_begin+0x8/0x30 [ath12k]
++ Call trace:
++  ath12k_hal_srng_access_begin+0x8/0x30 [ath12k] (P)
++  ath12k_ce_cleanup_pipes+0xd0/0x104 [ath12k]
++  ath12k_pci_stop+0xe0/0xf8 [ath12k]
++  ath12k_rfkill_work+0x1ac/0x21c [ath12k]
++  ath12k_core_hw_group_cleanup+0x7c/0xbc [ath12k]
++  ath12k_pci_remove+0x6c/0x130 [ath12k]
++  pci_device_remove+0x44/0xbc
++  device_remove+0x4c/0x80
++  __device_release_driver+0x108/0x1b8
++  driver_detach+0xf4/0x15c
++  bus_remove_driver+0x68/0xb8
++  driver_unregister+0x30/0x60
++  pci_unregister_driver+0x20/0xf0
++ Kernel panic - not syncing: Oops: Fatal exception in interrupt
++
++The module has no symbols for its static functions here: the fourth
++frame is ath12k_core_stop().
++
++The page offset 0x110 is 4 * 68, and ring 68 is
++HAL_SRNG_RING_ID_CE4_SRC: the source ring of CE 4, the pipe for HTT
++messages to the target and the first one with CE_ATTR_DIS_INTR. Seen
++on QCN9274 when the driver was unloaded with one card of three in
++that state. The AHB stop function calls ath12k_ce_cleanup_pipes() as
++well.
++
++Skip the reap when the HAL memory is not there. The recovery has
++reaped the rings itself while their pointers were good, at its start
++and in the error path of ath12k_core_start() if it got that far, and
++the firmware has been shut down since.
++
++With this change and the previous one the unload went through twice
++on that AP, each time about 80 seconds after the recovery of one card
++had failed: once after hostapd had removed its interfaces, once with
++the interfaces up. Loading the driver again brought all three cards
++up both times.
++
++The change and this message were written with Claude, an AI coding
++assistant.
++
++Tested-on: QCN9274 hw2.0 PCI WLAN.WBE.1.6-01243-QCAHKSWPL_SILICONZ-1
++
++Fixes: d889913205cf ("wifi: ath12k: driver for Qualcomm Wi-Fi 7 devices")
++---
++ drivers/net/wireless/ath/ath12k/ce.c | 8 ++++++--
++ 1 file changed, 6 insertions(+), 2 deletions(-)
++
++--- a/drivers/net/wireless/ath/ath12k/ce.c
+++++ b/drivers/net/wireless/ath/ath12k/ce.c
++@@ -534,8 +534,12 @@ void ath12k_ce_cleanup_pipes(struct ath1
++ 		pipe = &ab->ce.ce_pipe[pipe_num];
++ 		ath12k_ce_rx_pipe_cleanup(pipe);
++ 
++-		/* Cleanup any src CE's which have interrupts disabled */
++-		ath12k_ce_poll_send_completed(ab, pipe_num);
+++		/* Cleanup any src CE's which have interrupts disabled. Not
+++		 * after a firmware recovery that failed: it has freed the
+++		 * HAL memory, and the rings still point into it.
+++		 */
+++		if (ab->hal.rdp.vaddr)
+++			ath12k_ce_poll_send_completed(ab, pipe_num);
++ 
++ 		/* NOTE: Should we also clean up tx buffer in all pipes? */
++ 	}
++-- 
++2.43.0
++
+-- 
+2.43.0
+
