@@ -1,0 +1,177 @@
+From 5f729df904d3f5b24013b85ff7a377523b3f2b06 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Tue, 8 Dec 2026 15:56:22 -0600
+Subject: [PATCH] mac80211: ath12k: set the country again after a firmware
+ recovery
+
+B258: after a firmware crash a QCN9274 radio came back in the
+firmware's default country instead of the one configured. The driver
+sends the configured country again after a recovery only on devices
+with current_cc_support (WCN7850, QCC2072); for the AP chips it never
+stored it. On an AP set to DE whose firmware starts in US, the
+recovered phy showed "country US: DFS-FCC" with the US channel list
+and power limits while hostapd went on as configured for DE.
+
+ath12k/997 stores the requested country for both WMI commands in the
+regulatory notifier and sends it again in reconfig_complete with the
+command that set it. Staged for ath-next (build/upstream/b258-ath12k
+in the workspace), not sent yet.
+
+Tested on the O-435 in RAM, as a module swap on an image with
+ath12k/990-996 (2026-12-08). One forced firmware assert per card with
+DE set and one with US set: each phy keeps its country, "iw phy" is
+identical before and after, one regulatory event per recovery. A
+2.4 GHz BSS on channel 13 (DE) through an assert: without the patch it
+comes back on 13 with the phy in US, channel 13 listed as disabled,
+20 dBm where 16 is configured and 5023 of 5652 beacon updates failing;
+with it the phy stays DE at 16 dBm and no update fails. The DE run was
+repeated with this final form (the US and channel 13 runs used a form
+that differs only on the current_cc_support branch).
+
+Not covered: a crash while no interface is up (mac80211 does not call
+reconfig_complete then). ath11k has the same gap (B259), not changed
+here.
+
+Applies after 0001-0170, 0172 and 0174-0176; 0173 is the local C-460
+commit (984/985). PKG_RELEASE 68 -> 69.
+
+Assisted-by: Claude:claude-mythos-5-2
+---
+ package/kernel/mac80211/Makefile              |   2 +-
+ ...ntry-again-after-a-firmware-recovery.patch | 111 ++++++++++++++++++
+ 2 files changed, 112 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath12k/997-wifi-ath12k-set-the-country-again-after-a-firmware-recovery.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 1516eb5953..277baa21ee 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=68
++PKG_RELEASE:=69
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath12k/997-wifi-ath12k-set-the-country-again-after-a-firmware-recovery.patch b/package/kernel/mac80211/patches/ath12k/997-wifi-ath12k-set-the-country-again-after-a-firmware-recovery.patch
+new file mode 100644
+index 0000000000..48c9d70b5c
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/997-wifi-ath12k-set-the-country-again-after-a-firmware-recovery.patch
+@@ -0,0 +1,111 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Tue, 8 Dec 2026 15:45:00 -0600
++Subject: [PATCH] wifi: ath12k: set the country again after a firmware recovery
++
++After a firmware crash the firmware starts again in its default
++country. ath12k_mac_op_reconfig_complete() sends the country the user
++had set, but only on devices with current_cc_support, which set it
++with WMI_SET_CURRENT_COUNTRY_CMDID: only they store it in ar->alpha2.
++The other devices, QCN9274 among them, set it with
++WMI_SET_INIT_COUNTRY_CMDID and keep nothing, so after a recovery the
++firmware stays in its default country.
++
++Its regulatory event is not dropped either, because a regd from a user
++request exists (ath12k_reg_validate_reg_info()), and can replace that
++regd on the wiphy. Seen on an AP with two QCN9274 cards that start in
++US and were set to DE: after a forced firmware crash "iw reg get"
++shows the global domain DE and the recovered phy as "country US:
++DFS-FCC", with the US channel list and power limits, while hostapd
++goes on as it was configured for DE.
++
++Store the requested country for both commands in the regulatory
++notifier, and send it again after a restart with the command that set
++it. The firmware answers with a regulatory event for that country.
++ath12k_regd_update() skips it while ah->regd_updated is set, which it
++can be at that point: from before the crash, or from the update that
++the interface re-add queues with the default regd, when that one runs
++after the state is ON again. So clear the flag before sending, as the
++notifier does. The current_cc_support path is not changed.
++
++Commit dcfebfd4c8dc ("wifi: ath12k: store and send country code to
++firmware after recovery") did this for the current_cc_support path.
++
++With the change each phy keeps its country through a forced crash of
++its card, with DE set and with US set: its "iw phy" output is the same
++as before, and "iw event" shows one regulatory change per recovery, to
++the country that was set. An AP on channel 13, which the firmware does
++not have in US, comes back on that channel with and without the
++change. Without it the phy then lists the channel as disabled, the
++transmit power reads 20 dBm where 16 dBm is configured, and hostapd
++logs "Failed to set beacon parameters" for its beacon updates.
++
++The change and this message were written with Claude, an AI coding
++assistant.
++
++Tested-on: QCN9274 hw2.0 PCI WLAN.WBE.1.6-01243-QCAHKSWPL_SILICONZ-1
++
++Fixes: d889913205cf ("wifi: ath12k: driver for Qualcomm Wi-Fi 7 devices")
++---
++ drivers/net/wireless/ath/ath12k/mac.c | 26 ++++++++++++++++++++------
++ drivers/net/wireless/ath/ath12k/reg.c |  4 +++-
++ 2 files changed, 23 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
++index 75f7e00..e573119 100644
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -13562,13 +13562,27 @@ ath12k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 		ath12k_warn(ar->ab, "pdev %d successfully recovered\n",
++ 			    ar->pdev->pdev_id);
++ 
++-		if (ar->ab->hw_params->current_cc_support &&
++-		    ar->alpha2[0] != 0 && ar->alpha2[1] != 0) {
++-			struct wmi_set_current_country_arg arg = {};
++-
++-			memcpy(&arg.alpha2, ar->alpha2, 2);
+++		if (ar->alpha2[0] != 0 && ar->alpha2[1] != 0) {
++ 			reinit_completion(&ar->regd_update_completed);
++-			ath12k_wmi_send_set_current_country_cmd(ar, &arg);
+++
+++			if (ar->ab->hw_params->current_cc_support) {
+++				struct wmi_set_current_country_arg arg = {};
+++
+++				memcpy(&arg.alpha2, ar->alpha2, 2);
+++				ath12k_wmi_send_set_current_country_cmd(ar, &arg);
+++			} else {
+++				struct ath12k_wmi_init_country_arg arg = {};
+++
+++				/* Let the regd of this country replace the
+++				 * one of the default country.
+++				 */
+++				ah->regd_updated = false;
+++
+++				arg.flags = ALPHA_IS_SET;
+++				memcpy(&arg.cc_info.alpha2, ar->alpha2, 2);
+++				arg.cc_info.alpha2[2] = 0;
+++				ath12k_wmi_send_init_country_cmd(ar, &arg);
+++			}
++ 		}
++ 
++ 		if (ab->is_reset) {
++diff --git a/drivers/net/wireless/ath/ath12k/reg.c b/drivers/net/wireless/ath/ath12k/reg.c
++index 4e16db1..27e532e 100644
++--- a/drivers/net/wireless/ath/ath12k/reg.c
+++++ b/drivers/net/wireless/ath/ath12k/reg.c
++@@ -104,9 +104,11 @@ ath12k_reg_notifier(struct wiphy *wiphy, struct regulatory_request *request)
++ 	for_each_ar(ah, ar, i) {
++ 		reinit_completion(&ar->regd_update_completed);
++ 
+++		/* Sent again after a firmware recovery */
+++		memcpy(&ar->alpha2, request->alpha2, 2);
+++
++ 		if (ar->ab->hw_params->current_cc_support) {
++ 			memcpy(&current_arg.alpha2, request->alpha2, 2);
++-			memcpy(&ar->alpha2, &current_arg.alpha2, 2);
++ 			ret = ath12k_wmi_send_set_current_country_cmd(ar, &current_arg);
++ 			if (ret)
++ 				ath12k_warn(ar->ab,
++-- 
++2.43.0
++
+-- 
+2.43.0
+
