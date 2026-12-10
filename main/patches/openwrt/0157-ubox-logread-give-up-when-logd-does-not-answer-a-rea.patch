@@ -1,6 +1,6 @@
-From 352af06664f8023eac57a0e3b9a7bbf541b0dc44 Mon Sep 17 00:00:00 2001
+From f66d3b733acc8f8b8b51c20e2cee78a90c79bee5 Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
-Date: Thu, 26 Nov 2026 01:07:01 -0600
+Date: Thu, 10 Dec 2026 11:20:54 -0600
 Subject: [PATCH] ubox: logread: give up when logd does not answer a read
  request
 
@@ -13,21 +13,28 @@ hours, holding the agent up with it.
 Carry the fix sent upstream as openwrt/ubox#12, as ubox/101: logd
 gets 10 s to send the stream; without it, or when the request
 completes without one, a one-shot logread exits with the error and
-logread -f asks again. Tested on a C-360 against a private ubusd and
-a stand-in logd: hung, killed or stopped, the patched logread ended
-(10 s, 10 s, at once) where the stock one was still waiting after 15
-s; against the real logd its output was the same. Bump PKG_RELEASE.
+logread -f sleeps a second and asks again.
 
-Assisted-by: Claude:claude-opus-5-5
+This is the PR as revised on 2026-12-10 after its review. The first
+version asked again at once, so logread -f span when logd failed every
+request, and SIGTERM did not stop it then. SIGINT and SIGTERM now go
+through uloop_signal_add(). Tested on a W-318 against a private ubusd
+and a stand-in logd: hung, killed or stopped, the patched one-shot
+logread ended (10 s, 10 s, at once); against a logd that fails every
+read, logread -f sent 5 requests in 5 s and ended on SIGTERM in 41 runs
+of 41; against the real logd its output was the same. PKG_RELEASE
+goes to 3.
+
+Assisted-by: Claude:claude-mythos-5-2
 Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 ---
  package/system/ubox/Makefile                  |   2 +-
- ...-logd-does-not-answer-a-read-request.patch | 111 ++++++++++++++++++
- 2 files changed, 112 insertions(+), 1 deletion(-)
+ ...-logd-does-not-answer-a-read-request.patch | 159 ++++++++++++++++++
+ 2 files changed, 160 insertions(+), 1 deletion(-)
  create mode 100755 package/system/ubox/patches/101-logread-give-up-when-logd-does-not-answer-a-read-request.patch
 
 diff --git a/package/system/ubox/Makefile b/package/system/ubox/Makefile
-index cdd493695e..cfcf826566 100644
+index cdd493695e..5e40a3ea3c 100644
 --- a/package/system/ubox/Makefile
 +++ b/package/system/ubox/Makefile
 @@ -1,7 +1,7 @@
@@ -35,17 +42,17 @@ index cdd493695e..cfcf826566 100644
  
  PKG_NAME:=ubox
 -PKG_RELEASE:=1
-+PKG_RELEASE:=2
++PKG_RELEASE:=3
  
  PKG_SOURCE_PROTO:=git
  PKG_SOURCE_URL=$(PROJECT_GIT)/project/ubox.git
 diff --git a/package/system/ubox/patches/101-logread-give-up-when-logd-does-not-answer-a-read-request.patch b/package/system/ubox/patches/101-logread-give-up-when-logd-does-not-answer-a-read-request.patch
 new file mode 100755
-index 0000000000..48d2d5386f
+index 0000000000..227fbabf23
 --- /dev/null
 +++ b/package/system/ubox/patches/101-logread-give-up-when-logd-does-not-answer-a-read-request.patch
-@@ -0,0 +1,111 @@
-+From 6c2b03b3f2f3577057ff4941ee64f724ea1e4547 Mon Sep 17 00:00:00 2001
+@@ -0,0 +1,159 @@
++From bf5de409022d43ba9a969f4bc1c7b407e0b0509e Mon Sep 17 00:00:00 2001
 +From: Christopher Griffin <christophergriffin05@gmail.com>
 +Date: Wed, 25 Nov 2026 15:14:33 -0600
 +Subject: [PATCH] logread: give up when logd does not answer a read request
@@ -65,16 +72,24 @@ index 0000000000..48d2d5386f
 +Give logd 10 s to send the stream. If it does not, or the request
 +completes without one, say so on stderr and end the loop, after
 +aborting the request, which lives on the stack. A one-shot logread
-+then exits with the error (UBUS_STATUS_TIMEOUT for a timeout), and
-+logread -f asks again, as after a lost stream.
++then exits with the error (UBUS_STATUS_TIMEOUT for a timeout).
++
++logread -f sleeps a second and asks again, as after a lost stream.
++It then calls uloop_run() once per request, and uloop's own SIGINT
++and SIGTERM handlers do not get a signal across that: they only set
++uloop_cancelled, and uloop_run() clears it when it starts. A signal
++that came during the sleep or the lookup was lost, and logread -f
++could not be stopped while logd failed its requests. Watch the two
++signals with uloop_signal_add() instead, which wakes the next
++uloop_run() through uloop's pipe.
 +
 +This change and message were written with Claude, an AI coding assistant.
 +
 +Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
 +Link: https://github.com/openwrt/ubox/pull/12
 +---
-+ log/logread.c | 43 +++++++++++++++++++++++++++++++++++++++++++
-+ 1 file changed, 43 insertions(+)
++ log/logread.c | 76 +++++++++++++++++++++++++++++++++++++++++++++++++++
++ 1 file changed, 76 insertions(+)
 +
 +--- a/log/logread.c
 ++++ b/log/logread.c
@@ -101,7 +116,7 @@ index 0000000000..48d2d5386f
 + 	memset(&test_fd, 0, sizeof(test_fd));
 + 
 + 	test_fd.stream.notify_read = logread_fd_data_cb;
-+@@ -286,6 +294,26 @@ static void logread_fd_cb(struct ubus_re
++@@ -286,6 +294,51 @@ static void logread_fd_cb(struct ubus_re
 + 	ustream_fd_init(&test_fd, fd);
 + }
 + 
@@ -125,10 +140,44 @@ index 0000000000..48d2d5386f
 ++	uloop_end();
 ++}
 ++
+++/*
+++ * SIGINT or SIGTERM. uloop's own handlers for them only set a flag, and
+++ * uloop_run() clears it when it starts, so it loses a signal that comes
+++ * between two uloop_run() calls. logread -f makes such a call for every
+++ * read request. A signal watcher wakes the loop instead.
+++ */
+++static void logread_signal_cb(struct uloop_signal *s)
+++{
+++	uloop_end();
+++}
+++
+++static struct uloop_signal sigint = { .cb = logread_signal_cb, .signo = SIGINT };
+++static struct uloop_signal sigterm = { .cb = logread_signal_cb, .signo = SIGTERM };
+++
+++/* like uloop_init(), leave a signal alone that the caller ignores */
+++static void logread_signal_add(struct uloop_signal *s)
+++{
+++	struct sigaction sa;
+++
+++	if (sigaction(s->signo, NULL, &sa) || sa.sa_handler == SIG_IGN)
+++		return;
+++
+++	uloop_signal_add(s);
+++}
+++
 + static void logread_setup_output(void)
 + {
 + 	if (sender.fd || sender.cb)
-+@@ -416,12 +444,27 @@ int main(int argc, char **argv)
++@@ -379,6 +432,8 @@ int main(int argc, char **argv)
++ 		}
++ 	}
++ 	uloop_init();
+++	logread_signal_add(&sigint);
+++	logread_signal_add(&sigterm);
++ 
++ 	ctx = ubus_connect(ubus_socket);
++ 	if (!ctx) {
++@@ -416,12 +471,33 @@ int main(int argc, char **argv)
 + 		logd_conn_tries = 0;
 + 		logread_setup_output();
 + 
@@ -148,9 +197,15 @@ index 0000000000..48d2d5386f
 ++			ubus_abort_request(ctx, &req);
 ++		if (read_status) {
 ++			ret = read_status;
-++			/* follow: ask again, as after a lost stream */
-++			if (log_follow)
+++			/*
+++			 * follow: ask again, as after a lost stream, but not
+++			 * at once, or logread spins when logd fails every
+++			 * request as soon as it gets it
+++			 */
+++			if (log_follow) {
+++				sleep(1);
 ++				logd_conn_tries = LOGD_CONNECT_RETRY;
+++			}
 ++		}
 ++
 + 	} while (logd_conn_tries--);
