@@ -15,6 +15,11 @@ installed.
 * **Arista's system in slot 1 is kept, and must stay.** OpenWrt goes into
   NAND slot 0. Slot 1 is the fallback, and it is where OpenWrt gets the
   IPQ8074 radios' board data and the Bluetooth controller's PS keys from.
+* **Arista 8.9.0 has no Bluetooth PS keys** (the file
+  `csr8x11-a12-bt4.2-patch.psr`). The installer says so and goes on:
+  OpenWrt and its radios run, and Bluetooth stays off until that file, taken
+  from a newer Arista C-260 system, is put in `/lib/firmware/`. Sysupgrade
+  keeps it.
 * **Find the AP in your DHCP server's leases.** It uses the unit's base MAC,
   the one on its label. The installer prints the address when it is done.
 * **Cable one Ethernet port.** The builds the installer puts on have both
@@ -34,8 +39,8 @@ installed.
 
 On the first boot, and the first after each `sysupgrade`, the IPQ8074 radio
 takes its board data from the Arista slot as it starts, and the Bluetooth
-controller its PS keys. `logread` shows `arista-c260-board-data` and
-`arista-c260-bluetooth`.
+controller its PS keys (where the Arista slot has them). `logread` shows
+`arista-c260-board-data` and `arista-c260-bluetooth`.
 
 ## If the installer cannot reach the AP
 
