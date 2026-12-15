@@ -69,7 +69,7 @@ done
 # and partition table.
 BOOTCMD='setenv bootargs ${owrt_args}; run owrt_boot; run arista_boot'
 case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
-arista,c-260)
+arista,c-260|arista,c-250)
 	ENV="owrt_args console=ttyMSM0,115200n8 rootwait panic=10
 owrt_parts setenv mtdids nand0=nand0; setenv mtdparts mtdparts=nand0:0x10000000@0x0(ubi)
 owrt_load ubi part ubi && ubi read 0x44000000 kernel
@@ -107,7 +107,7 @@ trap 'rmdir /tmp/arista-c260-install.lock 2>/dev/null' EXIT
 
 # --- 1. checks ---------------------------------------------------------------
 
-case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in arista,c260|arista,c-260) ;; *) fail "this is not an Arista C-260" ;; esac
+case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in arista,c260|arista,c-260|arista,c-250) ;; *) fail "this is not an Arista C-260 or C-250" ;; esac
 # From RAM, / is a tmpfs (rootfs on older kernels). From NAND it is OpenWrt's
 # squashfs: ubi.mtd= on the command line does not tell, as main's device tree
 # appends it to every boot's.

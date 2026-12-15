@@ -6,7 +6,7 @@
 
 . /lib/functions.sh
 
-case "$(board_name)" in arista,c260|arista,c-260) ;; *) exit 0 ;; esac
+case "$(board_name)" in arista,c260|arista,c-260|arista,c-250) ;; *) exit 0 ;; esac
 [ "$(uci -q get lldpd.config)" = lldpd ] || exit 0
 [ "$(uci -q get lldpd.config.interface)" = "loopback lan" ] || exit 0
 

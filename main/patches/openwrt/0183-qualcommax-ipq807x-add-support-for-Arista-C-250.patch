@@ -1,0 +1,644 @@
+From 24f78b351be91aab074f2f26ae6544981ca42fb4 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Tue, 15 Dec 2026 17:23:23 -0600
+Subject: [PATCH] qualcommax: ipq807x: add support for Arista C-250
+
+The Arista C-250 is the C-260's board (Qualcomm's AP-HK01-C1 design, the
+same flash map, radios, LEDs, button, Bluetooth and PoE pins) with two
+Qualcomm QCA8081 2.5 GbE PHYs where the C-260 has Aquantia AQR114C 5 GbE
+PHYs.
+
+Hardware:
+- SoC: Qualcomm IPQ8078A, 4x Cortex-A53
+- RAM: 1 GiB DDR4
+- Flash: 32 MiB SPI NOR + 512 MiB NAND (two 256 MiB slots)
+- Wi-Fi: IPQ8074 5 GHz 8x8 ax and 2.4 GHz 4x4 ax (ath11k),
+  QCA9882 2x2 ac dual-band scan radio on PCIe (ath10k)
+- Ethernet: 2x 2.5 GbE, QCA8081 PHYs at MDIO 24 and 28 on uniphy1/2,
+  802.3at/bt PoE in on both
+- Bluetooth: CSR8811
+- LEDs: 12 on two 74LV164 shift registers
+- Button: reset
+- Console: RJ-45, 115200 8N1
+
+Installation: as the C-260's. The Ethernet ports run as 2500base-x;
+the PHYs keep the reset state the bootloader leaves them in.
+
+Board data: the unit's own, read from the Arista system kept in NAND
+slot 1 at the radio's first start, as on the C-260 (the C-250's default
+regulatory file differs from the C-260's).
+
+Applies after 0001-0182. 0181 is held for the C-330. Not run on a unit
+in this form yet (RAM boot first).
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ .../uboot-envtools/files/qualcommax_ipq807x   |   1 +
+ target/linux/qualcommax/dts/ipq8074-c-250.dts | 497 ++++++++++++++++++
+ target/linux/qualcommax/image/ipq807x.mk      |  14 +
+ .../ipq807x/base-files/etc/board.d/01_leds    |   1 +
+ .../ipq807x/base-files/etc/board.d/02_network |   1 +
+ .../hotplug.d/ieee80211/12-arista-c-260-leds  |   4 +-
+ .../base-files/lib/upgrade/platform.sh        |   1 +
+ 7 files changed, 517 insertions(+), 2 deletions(-)
+ create mode 100644 target/linux/qualcommax/dts/ipq8074-c-250.dts
+
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x
+index 7170f057f1..896c6ee37f 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x
++++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq807x
+@@ -29,6 +29,7 @@ ubootenv_mtdinfo () {
+ case "$board" in
+ aliyun,ap8220|\
+ arista,c-230|\
++arista,c-250|\
+ arista,c-260|\
+ arista,c-360|\
+ compex,wpq873|\
+diff --git a/target/linux/qualcommax/dts/ipq8074-c-250.dts b/target/linux/qualcommax/dts/ipq8074-c-250.dts
+new file mode 100644
+index 0000000000..46a9a5ed3f
+--- /dev/null
++++ b/target/linux/qualcommax/dts/ipq8074-c-250.dts
+@@ -0,0 +1,497 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++/dts-v1/;
++
++#include "ipq8074.dtsi"
++#include "ipq8074-hk-cpu.dtsi"
++#include "ipq8074-ess.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Arista C-250";
++	compatible = "arista,c-250", "qcom,ipq8074";
++
++	aliases {
++		serial0 = &blsp1_uart5;
++		serial1 = &blsp1_uart3;
++		led-boot = &led_power_orange;
++		led-failsafe = &led_power_orange;
++		led-running = &led_power_green;
++		led-upgrade = &led_power_orange;
++		label-mac-device = &port_lan1;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++		bootargs-append = " ubi.mtd=rootfs root=/dev/ubiblock0_1";
++	};
++
++	memory@40000000 {
++		device_type = "memory";
++		reg = <0x0 0x40000000 0x0 0x40000000>;
++	};
++
++	keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&button_pins>;
++		pinctrl-names = "default";
++
++		reset {
++			label = "reset";
++			gpios = <&tlmm 52 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++		};
++	};
++
++	led-spi {
++		compatible = "spi-gpio";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		sck-gpios = <&tlmm 18 GPIO_ACTIVE_HIGH>;
++		mosi-gpios = <&tlmm 19 GPIO_ACTIVE_HIGH>;
++
++		led_gpio: led-gpio@0 {
++			compatible = "fairchild,74hc595";
++			reg = <0>;
++			enable-gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
++			spi-max-frequency = <100000>;
++			gpio-controller;
++			#gpio-cells = <2>;
++			registers-number = <2>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <2>;
++			gpios = <&led_gpio 0 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-1 {
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <2>;
++			gpios = <&led_gpio 1 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-2 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <1>;
++			gpios = <&led_gpio 2 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-3 {
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <1>;
++			gpios = <&led_gpio 3 GPIO_ACTIVE_HIGH>;
++		};
++
++		/* the QCA988x, "scanning radio" on the panel */
++		led-4 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN;
++			gpios = <&led_gpio 4 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-5 {
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_WLAN;
++			gpios = <&led_gpio 5 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-8 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&led_gpio 8 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-9 {
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&led_gpio 9 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-10 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&led_gpio 10 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-11 {
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&led_gpio 11 GPIO_ACTIVE_HIGH>;
++		};
++
++		led_power_green: led-12 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&led_gpio 12 GPIO_ACTIVE_HIGH>;
++		};
++
++		/* the one the bootloader lights */
++		led_power_orange: led-13 {
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&led_gpio 13 GPIO_ACTIVE_HIGH>;
++		};
++	};
++};
++
++&blsp1_spi1 {
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <50000000>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "0:sbl1";
++				reg = <0x0 0x50000>;
++				read-only;
++			};
++
++			partition@50000 {
++				label = "0:mibib";
++				reg = <0x50000 0x10000>;
++				read-only;
++			};
++
++			partition@60000 {
++				label = "0:bootconfig";
++				reg = <0x60000 0x20000>;
++				read-only;
++			};
++
++			partition@80000 {
++				label = "0:bootconfig1";
++				reg = <0x80000 0x20000>;
++				read-only;
++			};
++
++			partition@a0000 {
++				label = "0:qsee";
++				reg = <0xa0000 0x180000>;
++				read-only;
++			};
++
++			partition@220000 {
++				label = "0:qsee_1";
++				reg = <0x220000 0x180000>;
++				read-only;
++			};
++
++			partition@3a0000 {
++				label = "0:devcfg";
++				reg = <0x3a0000 0x10000>;
++				read-only;
++			};
++
++			partition@3b0000 {
++				label = "0:devcfg_1";
++				reg = <0x3b0000 0x10000>;
++				read-only;
++			};
++
++			partition@3c0000 {
++				label = "0:apdp";
++				reg = <0x3c0000 0x10000>;
++				read-only;
++			};
++
++			partition@3d0000 {
++				label = "0:apdp_1";
++				reg = <0x3d0000 0x10000>;
++				read-only;
++			};
++
++			partition@3e0000 {
++				label = "0:rpm";
++				reg = <0x3e0000 0x40000>;
++				read-only;
++			};
++
++			partition@420000 {
++				label = "0:rpm_1";
++				reg = <0x420000 0x40000>;
++				read-only;
++			};
++
++			partition@460000 {
++				label = "0:cdt";
++				reg = <0x460000 0x10000>;
++				read-only;
++			};
++
++			partition@470000 {
++				label = "0:cdt_1";
++				reg = <0x470000 0x10000>;
++				read-only;
++			};
++
++			partition@480000 {
++				label = "0:appsblenv";
++				reg = <0x480000 0x10000>;
++			};
++
++			partition@490000 {
++				label = "0:appsbl";
++				reg = <0x490000 0x100000>;
++				read-only;
++			};
++
++			partition@590000 {
++				label = "0:appsbl_1";
++				reg = <0x590000 0x100000>;
++				read-only;
++			};
++
++			partition@690000 {
++				label = "0:art";
++				reg = <0x690000 0x40000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					/* 0x0-0x12 hold the reference design's placeholders */
++					macaddr_art_18: macaddr@18 {
++						reg = <0x18 0x6>;
++					};
++
++					macaddr_art_1e: macaddr@1e {
++						reg = <0x1e 0x6>;
++					};
++
++					caldata_ipq8074: calibration@1000 {
++						reg = <0x1000 0x20000>;
++					};
++
++					caldata_qca988x: calibration@33000 {
++						reg = <0x33000 0x844>;
++					};
++				};
++			};
++
++			/* the reference design's PHY firmware partition (QCA8081s need none) */
++			partition@6d0000 {
++				label = "0:ethphyfw";
++				reg = <0x6d0000 0x80000>;
++				read-only;
++			};
++
++			partition@750000 {
++				label = "0:hlos";
++				reg = <0x750000 0x800000>;
++				read-only;
++			};
++
++			partition@f50000 {
++				label = "0:hlos_1";
++				reg = <0xf50000 0x800000>;
++				read-only;
++			};
++
++			partition@1750000 {
++				label = "config";
++				reg = <0x1750000 0x400000>;
++				read-only;
++			};
++
++			partition@1b50000 {
++				label = "logging";
++				reg = <0x1b50000 0x100000>;
++				read-only;
++			};
++
++			partition@1c50000 {
++				label = "reserved";
++				reg = <0x1c50000 0x3b0000>;
++				read-only;
++			};
++		};
++	};
++};
++
++/*
++ * the CSR8811 Bluetooth controller (RTS/CTS; enable on gpio51); it needs
++ * its PS keys loaded over BCSP before it runs as an H4 controller
++ */
++&blsp1_uart3 {
++	status = "okay";
++};
++
++&blsp1_uart5 {
++	status = "okay";
++};
++
++&edma {
++	status = "okay";
++};
++
++&mdio {
++	status = "okay";
++
++	/* Ethernet 1 */
++	qca8081_18: ethernet-phy@18 {
++		compatible = "ethernet-phy-id004d.d101";
++		reg = <24>;
++	};
++
++	/* Ethernet 2 */
++	qca8081_1c: ethernet-phy@1c {
++		compatible = "ethernet-phy-id004d.d101";
++		reg = <28>;
++	};
++};
++
++&pcie0 {
++	status = "okay";
++	perst-gpios = <&tlmm 58 GPIO_ACTIVE_LOW>;
++
++	pcie@0 {
++		/* QCA988x: the third radio, 2.4/5 GHz */
++		wifi@0,0 {
++			compatible = "qcom,ath10k";
++			reg = <0x00010000 0 0 0 0>;
++			nvmem-cells = <&caldata_qca988x>;
++			nvmem-cell-names = "calibration";
++		};
++	};
++};
++
++&pcie_qmp0 {
++	status = "okay";
++};
++
++&qpic_bam {
++	status = "okay";
++};
++
++&qpic_nand {
++	status = "okay";
++
++	/* absorbs the partitions the bootloader adds at boot */
++	partitions {
++		status = "disabled";
++	};
++
++	nand@0 {
++		reg = <0>;
++		nand-ecc-strength = <4>;
++		nand-ecc-step-size = <512>;
++		nand-bus-width = <8>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			/* the stock firmware's first slot */
++			partition@0 {
++				label = "rootfs";
++				reg = <0x0 0x10000000>;
++				linux,rootfs;
++			};
++
++			/* the stock firmware's second slot, kept as a fallback */
++			partition@10000000 {
++				label = "rootfs_1";
++				reg = <0x10000000 0x10000000>;
++				read-only;
++			};
++		};
++	};
++};
++
++&qusb_phy_0 {
++	status = "okay";
++};
++
++&ssphy_0 {
++	status = "okay";
++};
++
++&switch {
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@0 {
++			reg = <0>;
++			ethernet = <&edma>;
++			phy-mode = "internal";
++
++			fixed-link {
++				speed = <1000>;
++				full-duplex;
++			};
++		};
++
++		port_lan1: port@5 {
++			reg = <5>;
++			label = "lan1";
++			phy-handle = <&qca8081_18>;
++			phy-mode = "2500base-x";
++			pcs-handle = <&uniphy1 0>;
++			nvmem-cells = <&macaddr_art_18>;
++			nvmem-cell-names = "mac-address";
++		};
++
++		port@6 {
++			reg = <6>;
++			label = "lan2";
++			phy-handle = <&qca8081_1c>;
++			phy-mode = "2500base-x";
++			pcs-handle = <&uniphy2 0>;
++			nvmem-cells = <&macaddr_art_1e>;
++			nvmem-cell-names = "mac-address";
++		};
++	};
++};
++
++&tlmm {
++	button_pins: button-state {
++		pins = "gpio52";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-up;
++	};
++};
++
++&uniphy1 {
++	status = "okay";
++};
++
++&uniphy2 {
++	status = "okay";
++};
++
++&usb_0 {
++	status = "okay";
++};
++
++&wifi {
++	status = "okay";
++	qcom,ath11k-calibration-variant = "Arista-C250";
++	nvmem-cells = <&caldata_ipq8074>;
++	nvmem-cell-names = "calibration";
++};
+diff --git a/target/linux/qualcommax/image/ipq807x.mk b/target/linux/qualcommax/image/ipq807x.mk
+index bded57eaf5..a911cf3c31 100644
+--- a/target/linux/qualcommax/image/ipq807x.mk
++++ b/target/linux/qualcommax/image/ipq807x.mk
+@@ -92,6 +92,20 @@ define Device/arista_c-230
+ endef
+ TARGET_DEVICES += arista_c-230
+ 
++define Device/arista_c-250
++	$(call Device/FitImage)
++	$(call Device/UbiFit)
++	DEVICE_VENDOR := Arista
++	DEVICE_MODEL := C-250
++	BLOCKSIZE := 128k
++	PAGESIZE := 2048
++	DEVICE_DTS_CONFIG := config@hk01
++	SOC := ipq8074
++	DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca988x-ct \
++		kmod-spi-gpio kmod-gpio-nxp-74hc164
++endef
++TARGET_DEVICES += arista_c-250
++
+ define Device/arista_c-260
+ 	$(call Device/FitImage)
+ 	$(call Device/UbiFit)
+diff --git a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds
+index f38701540a..7a3eae2e1b 100644
+--- a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds
++++ b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/01_leds
+@@ -12,6 +12,7 @@ arcadyan,aw1000)
+ 	ucidef_set_led_netdev "wan-port-link" "WAN-PORT-LINK" "90000.mdio-1:1c:green:wan" "wan" "tx rx link_10 link_100 link_1000 link_2500"
+ 	;;
+ arista,c-230|\
++arista,c-250|\
+ arista,c-260|\
+ arista,c-360)
+ 	ucidef_set_led_netdev "lan1" "LAN1" "green:lan-1" "lan1" "link"
+diff --git a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network
+index e397707d45..b98dce4bf8 100644
+--- a/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network
++++ b/target/linux/qualcommax/ipq807x/base-files/etc/board.d/02_network
+@@ -20,6 +20,7 @@ ipq807x_setup_interfaces()
+ 		ucidef_set_interfaces_lan_wan "lan" "wan"
+ 		;;
+ 	arista,c-230|\
++	arista,c-250|\
+ 	arista,c-260|\
+ 	arista,c-360)
+ 		ucidef_set_interface_lan "lan1 lan2" "dhcp"
+diff --git a/target/linux/qualcommax/ipq807x/base-files/etc/hotplug.d/ieee80211/12-arista-c-260-leds b/target/linux/qualcommax/ipq807x/base-files/etc/hotplug.d/ieee80211/12-arista-c-260-leds
+index 9d4037f285..2dd9871f2f 100755
+--- a/target/linux/qualcommax/ipq807x/base-files/etc/hotplug.d/ieee80211/12-arista-c-260-leds
++++ b/target/linux/qualcommax/ipq807x/base-files/etc/hotplug.d/ieee80211/12-arista-c-260-leds
+@@ -1,5 +1,5 @@
+ #!/bin/sh
+-# Arista C-260: each radio LED follows its radio, found by device path.
++# Arista C-250 and C-260: each radio LED follows its radio, found by device path.
+ # Phy numbers follow the order the radios were first found in, which
+ # differs between units. 2.4 and 5 are the IPQ8074's radios, WLAN is the
+ # QCA988x card on pcie0. "phyNradio" lights the LED while the radio is
+@@ -9,7 +9,7 @@
+ 
+ . /lib/functions.sh
+ 
+-[ "$(board_name)" = arista,c-260 ] || exit 0
++case "$(board_name)" in arista,c-250|arista,c-260) ;; *) exit 0 ;; esac
+ 
+ case "$(readlink "/sys/class/ieee80211/$DEVICENAME/device")" in
+ */c000000.wifi)
+diff --git a/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh
+index 4ff37eac3a..5a96de716a 100644
+--- a/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh
++++ b/target/linux/qualcommax/ipq807x/base-files/lib/upgrade/platform.sh
+@@ -195,6 +195,7 @@ platform_do_upgrade() {
+ 		nand_do_upgrade "$1"
+ 		;;
+ 	arista,c-230|\
++	arista,c-250|\
+ 	arista,c-260|\
+ 	arista,c-360)
+ 		CI_UBIPART="rootfs"
+-- 
+2.43.0
+

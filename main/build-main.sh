@@ -36,7 +36,7 @@ MAIN=$HERE/main
 [ $# -ge 1 ] || { sed -n '4p' "$0" | sed 's/^#\t*//' >&2; exit 2; }
 SUB=$1
 case $SUB in
-ipq807x) TARGET=qualcommax PROFILE=ipq807x MODELS="c360 c260 c230" DEVICES="arista_c-360 arista_c-260 arista_c-230" ;;
+ipq807x) TARGET=qualcommax PROFILE=ipq807x MODELS="c360 c260 c230 c250" DEVICES="arista_c-360 arista_c-260 arista_c-230 arista_c-250" ;;
 ipq60xx) TARGET=qualcommax PROFILE=ipq60xx MODELS="w318 c200" DEVICES="arista_w-318 arista_c-200" ;;
 ipq95xx) TARGET=qualcommbe PROFILE=ipq95xx MODELS="c460" DEVICES="arista_c-460" ;;
 ipq40xx) TARGET=ipq40xx PROFILE=generic MODELS="w118" DEVICES="arista_w-118" ;;
