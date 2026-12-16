@@ -1,6 +1,8 @@
 #!/bin/sh
 # arista-c260-power: the Arista C-260's PoE power policy, as Arista's own
 # system applies it (/sbin/8023af.sh, /etc/poe_prof.cfg).
+# The C-250 runs it too: its Arista /etc/poe_prof.cfg (18.0) has the same
+# pins, caps (47/51/40 half-dB), 802.3at/802.3bt levels and Bluetooth rule.
 #
 # The PoE controller reports the class each port negotiated: Ethernet 1 on
 # gpio54/55/56, Ethernet 2 on gpio2/66/27: 1 1 1 for 802.3af, 1 0 1 for
