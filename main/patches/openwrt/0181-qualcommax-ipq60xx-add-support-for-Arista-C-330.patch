@@ -1,0 +1,927 @@
+diff --git a/target/linux/qualcommax/dts/ipq6010-c-330.dts b/target/linux/qualcommax/dts/ipq6010-c-330.dts
+new file mode 100644
+--- /dev/null
++++ b/target/linux/qualcommax/dts/ipq6010-c-330.dts
+@@ -0,0 +1,531 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++/dts-v1/;
++
++#include "ipq6018.dtsi"
++#include "ipq6018-ess.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Arista C-330";
++	compatible = "arista,c-330", "qcom,ipq6018-cp01", "qcom,ipq6018";
++
++	aliases {
++		serial0 = &blsp1_uart3;
++		serial1 = &blsp1_uart2;
++		ethernet0 = &swport5;
++		ethernet1 = &swport1;
++		label-mac-device = &swport5;
++		led-boot = &led_power_red;
++		led-failsafe = &led_power_red;
++		led-running = &led_power_green;
++		led-upgrade = &led_power_red;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++	};
++
++	gpio-export {
++		compatible = "gpio-export";
++
++		/* the Nordic Bluetooth LE controller's reset, held released */
++		ble-nreset {
++			gpio-export,name = "ble-nreset";
++			gpio-export,output = <1>;
++			gpios = <&tlmm 43 GPIO_ACTIVE_HIGH>;
++		};
++
++		/* the USB 5 V enable, on */
++		usb-enable {
++			gpio-export,name = "usb-enable";
++			gpio-export,output = <1>;
++			gpios = <&tlmm 67 GPIO_ACTIVE_HIGH>;
++		};
++	};
++
++	keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&button_pins>;
++		pinctrl-names = "default";
++
++		reset {
++			label = "reset";
++			gpios = <&tlmm 48 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_RESTART>;
++			debounce-interval = <60>;
++		};
++	};
++
++	/*
++	 * The stock firmware drives each LED as a red/green pair on a TLMM
++	 * GPIO (active high). The names follow the stock device tree's
++	 * triggers: lan0/lan1 for the two Ethernet ports, 2g/5g/6g for the
++	 * radios, pwr for power.
++	 */
++	leds {
++		compatible = "gpio-leds";
++		pinctrl-0 = <&led_pins>;
++		pinctrl-names = "default";
++
++		led_power_green: led-0 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&tlmm 13 GPIO_ACTIVE_HIGH>;
++		};
++
++		led_power_red: led-1 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&tlmm 14 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-2 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <0>;
++			gpios = <&tlmm 4 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-3 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <0>;
++			gpios = <&tlmm 5 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-4 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <1>;
++			gpios = <&tlmm 0 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-5 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_LAN;
++			function-enumerator = <1>;
++			gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-6 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-7 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-8 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&tlmm 8 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-9 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&tlmm 9 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-10 {
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_6GHZ;
++			gpios = <&tlmm 6 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-11 {
++			color = <LED_COLOR_ID_RED>;
++			function = LED_FUNCTION_WLAN_6GHZ;
++			gpios = <&tlmm 7 GPIO_ACTIVE_HIGH>;
++		};
++	};
++};
++
++&blsp1_spi1 {
++	pinctrl-0 = <&spi_0_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++
++	flash@0 {
++		reg = <0>;
++		/* U-Boot looks for the "n25q128a11" node */
++		linux,modalias = "m25p80", "n25q128a11";
++		compatible = "micron,n25q128a11", "jedec,spi-nor";
++		spi-max-frequency = <50000000>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "0:SBL1";
++				reg = <0x0 0xc0000>;
++				read-only;
++			};
++
++			partition@c0000 {
++				label = "0:MIBIB";
++				reg = <0xc0000 0x10000>;
++				read-only;
++			};
++
++			partition@d0000 {
++				label = "0:BOOTCONFIG";
++				reg = <0xd0000 0x20000>;
++				read-only;
++			};
++
++			partition@f0000 {
++				label = "0:BOOTCONFIG1";
++				reg = <0xf0000 0x20000>;
++				read-only;
++			};
++
++			partition@110000 {
++				label = "0:QSEE";
++				reg = <0x110000 0x1a0000>;
++				read-only;
++			};
++
++			partition@2b0000 {
++				label = "0:QSEE_1";
++				reg = <0x2b0000 0x1a0000>;
++				read-only;
++			};
++
++			partition@450000 {
++				label = "0:DEVCFG";
++				reg = <0x450000 0x10000>;
++				read-only;
++			};
++
++			partition@460000 {
++				label = "0:DEVCFG_1";
++				reg = <0x460000 0x10000>;
++				read-only;
++			};
++
++			partition@470000 {
++				label = "0:RPM";
++				reg = <0x470000 0x40000>;
++				read-only;
++			};
++
++			partition@4b0000 {
++				label = "0:RPM_1";
++				reg = <0x4b0000 0x40000>;
++				read-only;
++			};
++
++			partition@4f0000 {
++				label = "0:CDT";
++				reg = <0x4f0000 0x10000>;
++				read-only;
++			};
++
++			partition@500000 {
++				label = "0:CDT_1";
++				reg = <0x500000 0x10000>;
++				read-only;
++			};
++
++			partition@510000 {
++				label = "0:APPSBLENV";
++				reg = <0x510000 0x10000>;
++			};
++
++			partition@520000 {
++				label = "0:APPSBL";
++				reg = <0x520000 0x100000>;
++				read-only;
++			};
++
++			partition@620000 {
++				label = "0:APPSBL_1";
++				reg = <0x620000 0x100000>;
++				read-only;
++			};
++
++			partition@720000 {
++				label = "0:ART";
++				reg = <0x720000 0x80000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_art_0: macaddr@0 {
++						reg = <0x0 0x6>;
++					};
++
++					macaddr_art_6: macaddr@6 {
++						reg = <0x6 0x6>;
++					};
++
++					macaddr_art_c: macaddr@c {
++						reg = <0xc 0x6>;
++					};
++
++					macaddr_art_12: macaddr@12 {
++						reg = <0x12 0x6>;
++					};
++
++					/*
++					 * Calibration offsets copied from the
++					 * W-318 (same 0:ART layout family);
++					 * verify against this unit's 0:ART.
++					 */
++					caldata_ipq6018: calibration@1000 {
++						reg = <0x1000 0x10000>;
++					};
++
++					caldata_qcn9074: calibration@26800 {
++						reg = <0x26800 0x20000>;
++					};
++				};
++			};
++
++			/* OpenWrt's kernel; the stock firmware's slot 0 kernel */
++			partition@7a0000 {
++				label = "0:HLOS";
++				reg = <0x7a0000 0x800000>;
++			};
++
++			/* the stock firmware's slot 1 kernel */
++			partition@fa0000 {
++				label = "0:HLOS_1";
++				reg = <0xfa0000 0x800000>;
++				read-only;
++			};
++
++			partition@17a0000 {
++				label = "CONFIG";
++				reg = <0x17a0000 0x400000>;
++				read-only;
++			};
++
++			partition@1ba0000 {
++				label = "DEVCERT";
++				reg = <0x1ba0000 0x20000>;
++				read-only;
++			};
++
++			partition@1bc0000 {
++				label = "SYS_DATA";
++				reg = <0x1bc0000 0x20000>;
++				read-only;
++			};
++
++			partition@1be0000 {
++				label = "RESERVED";
++				reg = <0x1be0000 0x420000>;
++				read-only;
++			};
++		};
++	};
++};
++
++/* the Nordic nRF52833 Bluetooth LE controller, H4 without flow control */
++&blsp1_uart2 {
++	pinctrl-0 = <&ble_uart_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&blsp1_uart3 {
++	pinctrl-0 = <&serial_3_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&edma {
++	status = "okay";
++};
++
++&mdio {
++	status = "okay";
++	pinctrl-0 = <&mdio_pins>;
++	pinctrl-names = "default";
++	reset-gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
++	reset-delay-us = <10000>;
++	reset-post-delay-us = <50000>;
++
++	/* the two QCA8081 PHYs, at MDIO 16 and 20 (stock dp1/dp2) */
++	qca8081_16: ethernet-phy@16 {
++		compatible = "ethernet-phy-id004d.d101";
++		reg = <16>;
++	};
++
++	qca8081_20: ethernet-phy@20 {
++		compatible = "ethernet-phy-id004d.d101";
++		reg = <20>;
++	};
++};
++
++&pcie0 {
++	status = "okay";
++	perst-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
++
++	pcie@0 {
++		/* QCN9074-class 6 GHz radio (stock cnss-qcn9000) */
++		wifi@0,0 {
++			compatible = "pci17cb,1104";
++			reg = <0x00010000 0 0 0 0>;
++
++			qcom,ath11k-fw-memory-mode = <0>;
++			qcom,ath11k-calibration-variant = "Arista-C330";
++			nvmem-cells = <&caldata_qcn9074>;
++			nvmem-cell-names = "calibration";
++		};
++	};
++};
++
++&pcie_phy {
++	status = "okay";
++};
++
++&qusb_phy_0 {
++	status = "okay";
++};
++
++&rpm {
++	status = "disabled";
++};
++
++&sdhc {
++	bus-width = <8>;
++	mmc-ddr-1_8v;
++	mmc-hs200-1_8v;
++	non-removable;
++	status = "okay";
++};
++
++&ssphy_0 {
++	status = "okay";
++};
++
++&switch {
++	status = "okay";
++
++	ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port@0 {
++			reg = <0>;
++			ethernet = <&edma>;
++			phy-mode = "internal";
++
++			fixed-link {
++				speed = <1000>;
++				full-duplex;
++			};
++		};
++
++		/*
++		 * Stock Arista puts PHY @16 on SSDK port 4, but the mainline
++		 * PSGMII instance (uniphy0) runs SGMII only on channel 0, whose
++		 * lane is hardwired to switch port 1 (cf. the C-200). So the
++		 * uniphy0 PHY lives on port@1 here.
++		 */
++		swport1: port@1 {
++			reg = <1>;
++			label = "lan2";
++			phy-handle = <&qca8081_16>;
++			phy-mode = "sgmii";
++			pcs-handle = <&uniphy0 0>;
++			nvmem-cells = <&macaddr_art_6>;
++			nvmem-cell-names = "mac-address";
++		};
++
++		/* stock dp2: switch port 5, PHY @20, SGMII */
++		swport5: port@5 {
++			reg = <5>;
++			label = "lan1";
++			phy-handle = <&qca8081_20>;
++			phy-mode = "sgmii";
++			pcs-handle = <&uniphy1 0>;
++			nvmem-cells = <&macaddr_art_0>;
++			nvmem-cell-names = "mac-address";
++		};
++	};
++};
++
++&tlmm {
++	/* TZ has exclusive control over GPIO20 */
++	gpio-reserved-ranges = <20 1>;
++
++	mdio_pins: mdio-pins {
++		mdc {
++			pins = "gpio64";
++			function = "mdc";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++
++		mdio {
++			pins = "gpio65";
++			function = "mdio";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++	};
++
++	spi_0_pins: spi-0-state {
++		pins = "gpio38", "gpio39", "gpio40", "gpio41";
++		function = "blsp0_spi";
++		drive-strength = <8>;
++		bias-pull-down;
++	};
++
++	button_pins: button-state {
++		pins = "gpio48";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-up;
++	};
++
++	ble_uart_pins: ble-uart-state {
++		pins = "gpio69", "gpio70", "gpio71", "gpio72";
++		function = "blsp1_uart";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	led_pins: led-state {
++		pins = "gpio0", "gpio1", "gpio4", "gpio5", "gpio6", "gpio7",
++		       "gpio8", "gpio9", "gpio11", "gpio12", "gpio13", "gpio14";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-down;
++	};
++};
++
++&uniphy0 {
++	status = "okay";
++};
++
++&uniphy1 {
++	status = "okay";
++};
++
++&usb3 {
++	status = "okay";
++};
++
++&wifi {
++	status = "okay";
++	qcom,ath11k-calibration-variant = "Arista-C330";
++	nvmem-cells = <&caldata_ipq6018>;
++	nvmem-cell-names = "calibration";
++};
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal
+new file mode 100755
+--- /dev/null
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal
+@@ -0,0 +1,33 @@
++#!/bin/sh
++#
++# Arista C-330: per-card calibration for the two QCN9000 6 GHz cards (ath11k's
++# QCN9074), served from 0:ART when ath11k asks for it.
++#
++# The cards sit behind a PCIe switch and enumerate as 0000:03:00.0 and
++# 0000:04:00.0, so the device-tree nvmem cell on the pcie@0 wifi node cannot
++# reach them; ath11k (firmware_request_nowarn, so the userspace fallback runs)
++# asks for cal-pci-<addr>.bin instead. Each card's 128 KiB calibration lives in
++# the SPI-NOR 0:ART partition: 03:00.0 at 0x26800, 04:00.0 at 0x4c000 (the
++# internal IPQ6018's cal, at 0x1000, reaches &wifi through the DTS nvmem cell).
++
++case "$FIRMWARE" in
++"ath11k/QCN9074/hw1.0/cal-pci-0000:03:00.0.bin") skip=616  ;;   # 0x26800 / 256
++"ath11k/QCN9074/hw1.0/cal-pci-0000:04:00.0.bin") skip=1216 ;;   # 0x4c000 / 256
++*) exit 0 ;;
++esac
++[ -e "/lib/firmware/$FIRMWARE" ] && exit 0
++
++. /lib/functions.sh
++case "$(board_name)" in arista,c330|arista,c-330) ;; *) exit 0 ;; esac
++
++mtd=$(find_mtd_part "0:ART")
++[ -n "$mtd" ] || exit 0
++
++mkdir -p /lib/firmware/ath11k/QCN9074/hw1.0
++if dd if="$mtd" of="/lib/firmware/$FIRMWARE.tmp" bs=256 skip="$skip" count=512 2>/dev/null; then
++	mv "/lib/firmware/$FIRMWARE.tmp" "/lib/firmware/$FIRMWARE"
++	logger -t arista-c330-qcn-cal "$FIRMWARE: cal from 0:ART"
++else
++	rm -f "/lib/firmware/$FIRMWARE.tmp"
++	logger -t arista-c330-qcn-cal "no cal for $FIRMWARE from 0:ART"
++fi
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data
+new file mode 100755
+--- /dev/null
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data
+@@ -0,0 +1,150 @@
++#!/bin/sh
++#
++# Arista C-330: the board data of the IPQ6010's radios and of the QCN9000
++# card (ath11k's QCN9074), from the Arista system in eMMC slot 1, when ath11k
++# first asks for it. The firmware of the card comes from ath11k-firmware-qcn9074.
++#
++# Like the W-318 (see 13-arista-w318-board-data), with the C-330's own values:
++# its internal radios use /lib/boarddata/radio12/<group>/bdwlan.b32 and its
++# card uses /lib/boarddata/radio3/<group>/bdwlan.ba9 (per group, unlike the
++# W-318's mostly-shared card file). The C-330 also carries a second QCN9000
++# card (radio4, bdwlan.baa, 0:ART cal at 0x4c000); OpenWrt's IPQ6018 has only
++# one PCIe controller upstream, so that second card is not wired here.
++#
++# Arista copies the set that matches the country in at every boot
++# (link_board_data in /etc/country_map.cfg); FCC_CE where the country has no
++# group of its own (its system then turns the 6 GHz radio off; here the
++# regulatory database decides). A fresh install has no country yet and takes
++# FCC_CE's. Run with REFRESH=1 (by /etc/init.d/arista-c330-board-data, at boot
++# and when the wireless configuration changes) it replaces both files when the
++# country now wants another group's; the radios read them at their next start
++# (a reboot). Where the new files cannot be had, the ones there stay.
++
++case "$FIRMWARE" in
++"ath11k/IPQ6018/hw1.0/board.bin"|\
++"ath11k/IPQ6018/hw1.0/board-2.bin"|\
++"ath11k/QCN9074/hw1.0/board.bin"|\
++"ath11k/QCN9074/hw1.0/board-2.bin") ;;
++*) exit 0 ;;
++esac
++[ -e "/lib/firmware/$FIRMWARE" ] && [ -z "$REFRESH" ] && exit 0
++
++. /lib/functions.sh
++
++case "$(board_name)" in arista,c330|arista,c-330) ;; *) exit 0 ;; esac
++
++BD=lib/boarddata
++IPQ=/lib/firmware/ath11k/IPQ6018/hw1.0
++QCN=/lib/firmware/ath11k/QCN9074/hw1.0
++
++le32() {
++	# busybox ash does not expand "\\$(...)", so an inner printf builds the escapes
++	printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $(($1 & 255)) $((($1 >> 8) & 255)) \
++		$((($1 >> 16) & 255)) $((($1 >> 24) & 255)))"
++}
++
++# padding to 4 bytes, with ath11k-bdencoder's padding byte
++pad4() {
++	local n=$(((4 - $1 % 4) % 4))
++	[ $n -eq 0 ] || printf 'mmm' | head -c $n
++}
++
++# one board-2.bin BOARD element: { 0, len, { 0 (NAME), len, name }, { 1 (DATA), len, data } }
++board_ie() {
++	local name="$1" file="$2" nlen dlen
++	nlen=${#name}
++	dlen=$(wc -c < "$file")
++	le32 0
++	le32 $((8 + nlen + (4 - nlen % 4) % 4 + 8 + dlen + (4 - dlen % 4) % 4))
++	le32 0; le32 $nlen; printf %s "$name"; pad4 $nlen
++	le32 1; le32 $dlen; cat "$file"; pad4 $dlen
++}
++
++# board2 <dir> <name>...: <dir>/board.bin as <dir>/board-2.bin too, under
++# each name. OpenWrt main reads board-2.bin before board.bin, and has
++# ipq-wifi's in the image; this one, in the overlay, takes its place.
++board2() {
++	local d=$1 n
++	shift
++	[ -s $d/board.bin ] || return 0
++	{
++		printf 'QCA-ATH11K-BOARD'; printf '\000'; pad4 17
++		for n; do board_ie "$n" $d/board.bin; done
++	} > $d/board-2.bin.tmp && mv $d/board-2.bin.tmp $d/board-2.bin &&
++		cp $d/board.bin.source $d/board-2.bin.source
++}
++
++# Arista's country groups for the C-330 (from its /etc/country_map.cfg); the
++# country with no group of its own takes FCC_CE, as Arista does.
++country_group() {
++	case "$1" in
++	AU|NZ) echo AU_NZ ;;
++	CA) echo IC ;;
++	GB) echo UK ;;
++	BR) echo BR ;;
++	CL) echo CL ;;
++	CO) echo CO ;;
++	HK) echo HK ;;
++	IL) echo IL ;;
++	JM) echo JM ;;
++	JP) echo JP ;;
++	KE) echo KE ;;
++	MA) echo MA ;;
++	MX) echo MX ;;
++	MY) echo MY ;;
++	QA) echo QA ;;
++	SA) echo SA ;;
++	SG) echo SG ;;
++	SV) echo SV ;;
++	TH) echo TH ;;
++	TW) echo TW ;;
++	AE) echo AE ;;
++	ZA) echo ZA ;;
++	*) echo FCC_CE ;;
++	esac
++}
++
++country=$(uci -q show wireless | sed -n "s/^wireless\.[^.]*\.country='\([A-Z][A-Z]\)'$/\1/p" | head -n 1)
++group=$(country_group "$country")
++
++# refreshed: nothing to do where both files are already this group's
++if [ -n "$REFRESH" ] &&
++   [ "$(cut -d' ' -f1 $IPQ/board.bin.source 2>/dev/null)" = "$group" ] &&
++   [ "$(cut -d' ' -f1 $QCN/board.bin.source 2>/dev/null)" = "$group" ] &&
++   [ "$(cut -d' ' -f1 $IPQ/board-2.bin.source 2>/dev/null)" = "$group" ] &&
++   [ "$(cut -d' ' -f1 $QCN/board-2.bin.source 2>/dev/null)" = "$group" ]; then
++	exit 0
++fi
++
++dev=$(find_mmc_part rootfs_1)
++[ -n "$dev" ] || exit 0
++tmp=$(mktemp -d)
++unsquashfs -n -d "$tmp" "$dev" $BD/radio12/$group/bdwlan.b32 \
++	$BD/radio3/$group/bdwlan.ba9 > /dev/null 2>&1
++
++b12=$tmp/$BD/radio12/$group/bdwlan.b32
++b3=$tmp/$BD/radio3/$group/bdwlan.ba9
++
++if [ -s "$b12" ] && { [ -n "$REFRESH" ] || [ ! -e $IPQ/board.bin ] || [ ! -e $IPQ/board-2.bin.source ]; }; then
++	mkdir -p $IPQ
++	cp "$b12" $IPQ/board.bin.tmp && mv $IPQ/board.bin.tmp $IPQ/board.bin &&
++		echo "$group ${b12#$tmp/}" > $IPQ/board.bin.source &&
++		board2 $IPQ "bus=ahb,qmi-chip-id=0,qmi-board-id=255,variant=Arista-C330" \
++			"bus=ahb,qmi-chip-id=0,qmi-board-id=255"
++fi
++if [ -s "$b3" ] && { [ -n "$REFRESH" ] || [ ! -e $QCN/board.bin ] || [ ! -e $QCN/board-2.bin.source ]; }; then
++	mkdir -p $QCN
++	cp "$b3" $QCN/board.bin.tmp && mv $QCN/board.bin.tmp $QCN/board.bin &&
++		echo "$group ${b3#$tmp/}" > $QCN/board.bin.source &&
++		board2 $QCN "bus=pci,qmi-chip-id=0,qmi-board-id=255,variant=Arista-C330" \
++			"bus=pci,qmi-chip-id=0,qmi-board-id=255"
++fi
++rm -rf "$tmp"
++
++if [ -n "$REFRESH" ]; then
++	logger -t arista-c330-board-data "board data now $(cat $IPQ/board.bin.source 2>/dev/null) / $(cat $QCN/board.bin.source 2>/dev/null), for country ${country:-unset}, from the radios' next start (reboot)"
++elif [ -s "/lib/firmware/$FIRMWARE" ]; then
++	logger -t arista-c330-board-data "$FIRMWARE: $group board data"
++else
++	logger -t arista-c330-board-data "no board data for $FIRMWARE in the Arista system"
++fi
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data b/target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data
+new file mode 100755
+--- /dev/null
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data
+@@ -0,0 +1,29 @@
++#!/bin/sh /etc/rc.common
++# The radios' board data follows the wireless country: at boot, and when the
++# wireless configuration changes, /etc/hotplug.d/firmware/13-arista-c330-
++# board-data takes the files the country's group now wants, if they are not
++# the ones there. The radios read them at their next start (a reboot).
++
++START=99
++USE_PROCD=1
++
++refresh() {
++	REFRESH=1 FIRMWARE=ath11k/IPQ6018/hw1.0/board.bin \
++		sh /etc/hotplug.d/firmware/13-arista-c330-board-data
++}
++
++start_service() {
++	. /lib/functions.sh
++	case "$(board_name)" in arista,c330|arista,c-330) ;; *) return 0 ;; esac
++	refresh
++}
++
++service_triggers() {
++	procd_add_reload_trigger wireless
++}
++
++reload_service() {
++	. /lib/functions.sh
++	case "$(board_name)" in arista,c330|arista,c-330) ;; *) return 0 ;; esac
++	refresh
++}
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower b/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower
+new file mode 100755
+--- /dev/null
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower
+@@ -0,0 +1,43 @@
++#!/bin/sh
++# Arista C-330: cap the 6 GHz radios' TX power.
++#
++# The two QCN9074 6 GHz cards' power amplifiers compress well below the 17 dBm
++# the 6 GHz LPI regulatory limit allows: driven that hard the transmit EVM is
++# too poor for the client to decode above HE-MCS 4, so a download crawls (~200
++# Mbit/s) while the upload, which the AP only receives, runs full speed. Held
++# to ~10 dBm the amplifier stays linear and TX reaches HE-MCS 9-11. The board
++# data (bdwlan.ba9, shared byte-for-byte by both cards) carries no backoff
++# table that would do this, so it is set here as a wireless default.
++#
++# A uci-default that cannot do its work yet returns non-zero so the boot runner
++# keeps it for the next boot (it is removed only on success): on a first boot
++# where /etc/config/wireless is not generated yet, it runs again next time.
++# The C-330 has two QCN9074 6 GHz cards (radio2 and radio3); the second sits
++# behind a PCIe switch and can be added to the wireless config a boot after the
++# first. So this caps whichever 6 GHz radios are present now, but only finishes
++# (and is removed) once both are capped -- a first boot that sees just one caps
++# it, then runs again next boot to catch the other.
++
++. /lib/functions.sh
++
++case "$(board_name)" in arista,c330|arista,c-330) ;; *) exit 0 ;; esac
++
++[ -f /etc/config/wireless ] || exit 1
++
++n6=0
++cap_6g() {
++	local dev="$1" band
++	config_get band "$dev" band
++	[ "$band" = "6g" ] || return 0
++	uci set wireless."$dev".txpower='10'
++	n6=$((n6 + 1))
++}
++
++config_load wireless
++config_foreach cap_6g wifi-device
++
++# Commit whatever 6 GHz radios are present now (partial progress is kept)...
++[ "$n6" -ge 1 ] && uci commit wireless
++# ...but only succeed, and let the boot runner remove this, once both are capped.
++[ "$n6" -ge 2 ] || exit 1
++exit 0
+diff --git a/target/linux/qualcommax/image/ipq60xx.mk b/target/linux/qualcommax/image/ipq60xx.mk
+--- a/target/linux/qualcommax/image/ipq60xx.mk
++++ b/target/linux/qualcommax/image/ipq60xx.mk
+@@ -92,6 +92,20 @@
+ endef
+ TARGET_DEVICES += arista_w-318
+ 
++define Device/arista_c-330
++	$(call Device/FitImage)
++	DEVICE_VENDOR := Arista
++	DEVICE_MODEL := C-330
++	DEVICE_DTS_CONFIG := config@cp01-c5
++	SOC := ipq6010
++	KERNEL_SIZE := 8192k
++	DEVICE_PACKAGES := ipq-wifi-arista_c-330 kmod-ath11k-pci ath11k-firmware-qcn9074 \
++		kmod-fs-f2fs f2fs-tools bluetooth-uart \
++		squashfs-tools-unsquashfs
++	SUPPORTED_DEVICES += arista,c330
++endef
++TARGET_DEVICES += arista_c-330
++
+ define Device/cambiumnetworks_xe3-4
+ 	$(call Device/FitImage)
+ 	$(call Device/UbiFit)
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
+@@ -12,6 +12,16 @@
+ 	;;
+ arista,w-318)
+ 	ucidef_set_led_netdev "uplink" "UPLINK" "green:uplink" "uplink" "link"
++	;;
++arista,c-330)
++	ucidef_set_led_netdev "lan1" "LAN1" "green:lan-0" "lan1" "link tx rx"
++	ucidef_set_led_netdev "lan2" "LAN2" "green:lan-1" "lan2" "link tx rx"
++	# WLAN activity per band; phy order is fixed by the DTS (phy0 5 GHz,
++	# phy1 2.4 GHz, phy2/phy3 the two 6 GHz cards). The 6 GHz LED follows
++	# the first card.
++	ucidef_set_led_netdev "wlan2g" "WLAN2G" "green:wlan-2ghz" "phy1-ap0" "link tx rx"
++	ucidef_set_led_netdev "wlan5g" "WLAN5G" "green:wlan-5ghz" "phy0-ap0" "link tx rx"
++	ucidef_set_led_netdev "wlan6g" "WLAN6G" "green:wlan-6ghz" "phy2-ap0" "link tx rx"
+ 	;;
+ linksys,mr7350)
+ 	ucidef_set_led_netdev "lan1-port-link" "LAN1-PORT-LINK" "90000.mdio-1:00:green:lan" "lan1" "link_10 link_100 link_1000"
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
+@@ -25,6 +25,9 @@
+ 		;;
+ 	arista,w-318)
+ 		ucidef_set_interface_lan "uplink lan1 lan2 lan3" "dhcp"
++		;;
++	arista,c-330)
++		ucidef_set_interface_lan "lan1 lan2" "dhcp"
+ 		;;
+ 	mikrotik,chateau-5g-r17-ax)
+ 		# No dedicated WAN port, the uplink is the RG650E modem.
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
+--- a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
++++ b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
+@@ -242,6 +242,17 @@
+ 		emmc_do_upgrade "$1"
+ 		tar xf "$1" "${dir}kernel" -O | mtd write - "$hlos"
+ 		;;
++	arista,c-330)
++		# like the W-318: kernel in NOR 0:HLOS, root in the eMMC
++		# partition "rootfs", settings in "rootfs_data"
++		CI_ROOTPART="rootfs"
++		CI_DATAPART="rootfs_data"
++		local dir=$(tar tf "$1" | grep -m 1 '^sysupgrade-.*/$')
++		local hlos=/dev/mtd$(find_mtd_index 0:HLOS)
++		[ -c "$hlos" ] && mtd erase "$hlos" || return 1
++		emmc_do_upgrade "$1"
++		tar xf "$1" "${dir}kernel" -O | mtd write - "$hlos"
++		;;
+ 	cambiumnetworks,xe3-4)
+ 		fw_setenv bootcount 0
+ 		nand_do_upgrade "$1"
+@@ -323,6 +334,7 @@
+ 
+ platform_copy_config() {
+ 	case "$(board_name)" in
++	arista,c-330|\
+ 	arista,w-318|\
+ 	jdcloud,re-cs-02|\
+ 	jdcloud,re-cs-07|\
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
+--- a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
++++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
+@@ -17,6 +17,7 @@
+ 8devices,mango-dvk|\
+ 8devices,mango-dvk-sfp|\
+ arista,c-200|\
++arista,c-330|\
+ arista,w-318|\
+ cambiumnetworks,xe3-4)
+ 	ubootenv_add_mtd "0:APPSBLENV" "0x0" "0x10000" "0x10000"
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -35,6 +35,7 @@
+ 	arista_c-200 \
+ 	arista_c-230 \
+ 	arista_c-260 \
++	arista_c-330 \
+ 	arista_c-360 \
+ 	arista_c-460 \
+ 	arista_o-105 \
+@@ -265,6 +266,7 @@
+ $(eval $(call generate-ipq-wifi-package,arista_c-200,Arista C-200))
+ $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
+ $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
++$(eval $(call generate-ipq-wifi-package,arista_c-330,Arista C-330))
+ $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
+ $(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
+ $(eval $(call generate-ipq-wifi-package,arista_o-105,Arista O-105))

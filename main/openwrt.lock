@@ -24,5 +24,9 @@ QCA_PICKS="584b567e48177d77bacfea4c5231166a11acf48f 90d2a1bf410895851028407f2b02
 	446cb90d9b1d68ecb012cd88af85a47f712839ed 87c49861216258cf4ba6bc1ce53fcc8b98df342b
 	02af38165cc7658e9ba41c028052d0efa610760b 74175032f10499896e18a538fbb6f782398635ec
 	a563bd2c4262065f3437a1bc0dd24ee41463d1c5"
-QCA_COMMIT=da2783a5f806735bab337808dbf4857fc0c9671b
+# Bumped for the C-330 board data (board-arista_c-330.{ipq6018,qcn9074}),
+# committed locally on da2783a5 as 8e79469 "arista: add C-330 board data". That
+# commit is not yet in the fork/QCA_PICKS, so a from-scratch pick-rebuild needs
+# it added to the fork first; the local .qca-wireless is already at 8e79469.
+QCA_COMMIT=8e7946907189d4fa12e5b2ddab641e95633ad14e
 QCA_DATE=2026-10-19T00:00:00Z
