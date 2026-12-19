@@ -1,0 +1,1907 @@
+From 26e8651fc13bfb412703ce399ee955d4e63f5010 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Fri, 18 Dec 2026 21:44:43 -0600
+Subject: [PATCH] mac80211: ath11k, ath12k: add the pending reset and teardown
+ fixes
+
+A firmware crash that comes while the radios are still restarting after
+an earlier one is not recovered today. On the IPQ8074 and IPQ6018 APs
+(ath11k_ahb) the radio whose restart is still running when the firmware
+comes back is marked wedged and never restarted. On the QCN9074 cards
+(ath11k_pci) the reset for such a crash is skipped as covered by the
+one still running, and the firmware stays crashed. On ath12k (C-460)
+the same skip applies, and a reset never ends while a radio of the
+device is down: every later crash is then counted as a failed
+recovery, and after a few of them no reset runs at all. The series
+also fixes teardown paths: IRQs left requested after a failed PCI IRQ
+setup, the wake CE interrupt and the RX replenish timer across a
+recovery, the restart work on PCI removal and shutdown.
+
+ath11k/998-01..10, ath12k/999-11..13 are Julius Bairaktaris's "wifi:
+ath11k, ath12k: reset and teardown fixes" (linux-wireless, 2026-12-06,
+Message-ID 20261206230436.620621-1-julius@bairaktaris.de, on ath-next
+68963d5cbe90), all 13, under review and not merged; the file number is
+the upstream patch number. Drop them when the series, or what becomes
+of it, reaches backports.
+
+Not included: his mac80211 patch "wifi: mac80211: let a restart
+supersede a running reconfig" (Message-ID
+20261206230433.619549-1-julius@bairaktaris.de). A second crash while
+mac80211 reconfigures a radio can still make mac80211 shut that
+radio's interfaces down. The mac80211 patch is meant to stop that,
+but with the AHB crash notifier of 0179 (his v3 08/13), ath11k asks
+for the superseding restart too late, and the companion then does not
+apply (B271). Until that is solved it stays out.
+
+They go on top of his recovery series v3 (0179, ath11k 997). Four hunks
+are placed by hand where this source differs: ath11k_mac_op_start()
+(08/13) keeps 0085's unlock of conf_mutex across the reconfigure wait;
+the new RESET_FW_READY flag (10/13, 12/13) goes at the end of the flag
+enums, after FW_DOWN (0179) and WMI_READY (0174); in
+ath12k_core_reset() (12/13) 0174's check of the firmware state after
+the wait stays between the new skip test and the failure count. The
+added and removed lines of every patch are the upstream ones, compared
+by script.
+
+Tested on the lab C-360 (IPQ8074 + two QCN9074, local 2.9 firmware on
+the cards), modules of this source loaded at runtime, forced firmware
+asserts under a station-dump and survey poll loop: single crashes on
+the IPQ8074 3 of 3, on each QCN9074 2 of 2; a second QCN9074 crash
+taken the moment the radio was back 3 of 3; a reboot 1 s into a
+QCN9074 recovery shut down cleanly. A second IPQ8074 crash 10 ms after
+mac80211's restart request held 1 of 2 (stock 271: 0 of 1, both
+radios down; the failed run lost the 5 GHz radio). No kernel warning
+in any passed run. Compiled for ipq807x, ipq95xx and ipq40xx without
+warnings in ath11k, ath12k or mac80211.
+
+On the lab C-460 (IPQ9574 + three QCN9274, WLAN.WBE.1.6-01243), same
+method, radios without stations: single crashes on 5 and 6 GHz 4 of
+4; a second crash 10 ms after mac80211's restart request on 5 GHz
+recovered (stock 271: that firmware stayed crashed until the driver
+was reloaded); a crash while the 6 GHz radio was down ended its reset
+(the next crash ran at once, without the 20 s wait). A second crash
+that makes ath12k_mac_op_start() fail still loses the radio, as on
+stock (B273).
+
+Not this series: a station dump during any ath12k recovery of a radio
+with a station oopses on the peer table that the recovery tears down
+(B272, stock as well).
+
+Applies after 0001-0180, 0182, 0183; 0181 is reserved, 0173 is the
+local C-460 commit. PKG_RELEASE 72 -> 73.
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ package/kernel/mac80211/Makefile              |   2 +-
+ ...ed-before-a-failure-in-PCI-IRQ-setup.patch | 131 +++++++
+ ...CE-interrupt-for-a-firmware-recovery.patch |  55 +++
+ ...lenish-retry-timer-in-the-CE-cleanup.patch |  55 +++
+ ...art-work-on-PCI-removal-and-shutdown.patch |  56 +++
+ ...n-a-reset-once-the-first-radio-waits.patch |  95 +++++
+ ...hen-the-radios-it-restarted-are-back.patch | 186 ++++++++++
+ ...a-station-state-change-down-the-list.patch |  77 ++++
+ ...-firmware-crashes-during-its-restart.patch | 342 ++++++++++++++++++
+ ...k-clear-is_reset-before-a-reset-ends.patch |  52 +++
+ ...e-reset-for-a-crash-during-a-restart.patch | 226 ++++++++++++
+ ...k-clear-is_reset-before-a-reset-ends.patch | 115 ++++++
+ ...e-reset-for-a-crash-during-a-restart.patch | 188 ++++++++++
+ ...hen-the-radios-it-restarted-are-back.patch | 132 +++++++
+ 14 files changed, 1711 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-01-wifi-ath11k-free-the-IRQs-requested-before-a-failure-in-PCI-IRQ-setup.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-02-wifi-ath11k-disable-the-wake-CE-interrupt-for-a-firmware-recovery.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-03-wifi-ath11k-stop-the-RX-replenish-retry-timer-in-the-CE-cleanup.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-04-wifi-ath11k-cancel-the-restart-work-on-PCI-removal-and-shutdown.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-05-wifi-ath11k-power-cycle-on-a-reset-once-the-first-radio-waits.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-06-wifi-ath11k-end-a-reset-when-the-radios-it-restarted-are-back.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-07-wifi-ath11k-do-not-fail-a-station-state-change-down-the-list.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-08-wifi-ath11k-restart-a-radio-whose-firmware-crashes-during-its-restart.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-09-wifi-ath11k-clear-is_reset-before-a-reset-ends.patch
+ create mode 100644 package/kernel/mac80211/patches/ath11k/998-10-wifi-ath11k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch
+ create mode 100644 package/kernel/mac80211/patches/ath12k/999-11-wifi-ath12k-clear-is_reset-before-a-reset-ends.patch
+ create mode 100644 package/kernel/mac80211/patches/ath12k/999-12-wifi-ath12k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch
+ create mode 100644 package/kernel/mac80211/patches/ath12k/999-13-wifi-ath12k-end-a-reset-when-the-radios-it-restarted-are-back.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 346fdac4d4..ac2378471c 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=72
++PKG_RELEASE:=73
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/998-01-wifi-ath11k-free-the-IRQs-requested-before-a-failure-in-PCI-IRQ-setup.patch b/package/kernel/mac80211/patches/ath11k/998-01-wifi-ath11k-free-the-IRQs-requested-before-a-failure-in-PCI-IRQ-setup.patch
+new file mode 100644
+index 0000000000..2858e713e2
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-01-wifi-ath11k-free-the-IRQs-requested-before-a-failure-in-PCI-IRQ-setup.patch
+@@ -0,0 +1,131 @@
++From 575a9b8e14d5c8f5c234729786f9b49f95f815e4 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:24 +0100
++Subject: [PATCH 01/13] wifi: ath11k: free the IRQs requested before a failure
++ in PCI IRQ setup
++
++When ath11k_pcic_ext_irq_config() cannot get or request the IRQ of a
++DP group, it frees the dummy netdevs of the groups set up so far but
++not the IRQs it requested for them, and the NAPI it added stays
++registered until free_netdev(). ath11k_pcic_config_irq() returns the
++error without freeing the CE IRQs, and it returns a failure of the CE
++loop the same way. Both callers, ath11k_pci_probe() and
++ath11k_ahb_probe() for a hybrid bus device, then skip
++ath11k_pcic_free_irq() on their error path, so the handlers stay
++attached to the interrupt lines after the probe has failed.
++
++Unwind what was set up, as commit 8ab38bbac022 ("wifi: ath11k: fix
++resource leak on error in ext IRQ setup") did for the AHB IRQ setup:
++free the IRQs and the NAPI of the failing group and of the groups
++before it, with the IRQ count of the failing group cut to the IRQs it
++requested, and the CE IRQs requested before a CE or DP failure.
++
++Fixes: 7f4beda2ba03 ("ath11k: pci: add HAL, CE and core initialisation")
++Fixes: d4ecb90b3857 ("ath11k: enable DP interrupt setup for QCA6390")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/pcic.c | 36 +++++++++++++++++++++-----
++ 1 file changed, 30 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/pcic.c b/drivers/net/wireless/ath/ath11k/pcic.c
++index d51a3b2..240c946 100644
++--- a/drivers/net/wireless/ath/ath11k/pcic.c
+++++ b/drivers/net/wireless/ath/ath11k/pcic.c
++@@ -345,17 +345,33 @@ static void ath11k_pcic_free_ext_irq(struct ath11k_base *ab)
++ 	}
++ }
++ 
++-void ath11k_pcic_free_irq(struct ath11k_base *ab)
+++static void ath11k_pcic_free_ext_irq_grp(struct ath11k_base *ab,
+++					 struct ath11k_ext_irq_grp *irq_grp)
+++{
+++	int j;
+++
+++	for (j = 0; j < irq_grp->num_irq; j++)
+++		free_irq(ab->irq_num[irq_grp->irqs[j]], irq_grp);
+++
+++	netif_napi_del(&irq_grp->napi);
+++	free_netdev(irq_grp->napi_ndev);
+++}
+++
+++static void ath11k_pcic_free_ce_irqs(struct ath11k_base *ab, int max_idx)
++ {
++ 	int i, irq_idx;
++ 
++-	for (i = 0; i < ab->hw_params.ce_count; i++) {
+++	for (i = 0; i < max_idx; i++) {
++ 		if (ath11k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
++ 			continue;
++ 		irq_idx = ATH11K_PCI_IRQ_CE0_OFFSET + i;
++ 		free_irq(ab->irq_num[irq_idx], &ab->ce.ce_pipe[i]);
++ 	}
+++}
++ 
+++void ath11k_pcic_free_irq(struct ath11k_base *ab)
+++{
+++	ath11k_pcic_free_ce_irqs(ab, ab->hw_params.ce_count);
++ 	ath11k_pcic_free_ext_irq(ab);
++ }
++ EXPORT_SYMBOL(ath11k_pcic_free_irq);
++@@ -670,9 +686,11 @@ static int ath11k_pcic_ext_irq_config(struct ath11k_base *ab)
++ 			if (ret) {
++ 				ath11k_err(ab, "failed request irq %d: %d\n",
++ 					   vector, ret);
+++				/* only the IRQs before this one are requested */
+++				irq_grp->num_irq = j;
++ 				for (n = 0; n <= i; n++) {
++ 					irq_grp = &ab->ext_irq_grp[n];
++-					free_netdev(irq_grp->napi_ndev);
+++					ath11k_pcic_free_ext_irq_grp(ab, irq_grp);
++ 				}
++ 				return ret;
++ 			}
++@@ -687,11 +705,12 @@ static int ath11k_pcic_ext_irq_config(struct ath11k_base *ab)
++ 	return 0;
++ fail_irq:
++ 	/* i ->napi_ndev was properly allocated. Free it also */
+++	irq_grp->num_irq = j;
++ 	i += 1;
++ fail_allocate:
++ 	for (n = 0; n < i; n++) {
++ 		irq_grp = &ab->ext_irq_grp[n];
++-		free_netdev(irq_grp->napi_ndev);
+++		ath11k_pcic_free_ext_irq_grp(ab, irq_grp);
++ 	}
++ 	return ret;
++ }
++@@ -722,8 +741,10 @@ int ath11k_pcic_config_irq(struct ath11k_base *ab)
++ 
++ 		msi_data = (msi_data_idx % msi_data_count) + msi_irq_start;
++ 		irq = ath11k_pcic_get_msi_irq(ab, msi_data);
++-		if (irq < 0)
+++		if (irq < 0) {
+++			ath11k_pcic_free_ce_irqs(ab, i);
++ 			return irq;
+++		}
++ 
++ 		ce_pipe = &ab->ce.ce_pipe[i];
++ 
++@@ -736,6 +757,7 @@ int ath11k_pcic_config_irq(struct ath11k_base *ab)
++ 		if (ret) {
++ 			ath11k_err(ab, "failed to request irq %d: %d\n",
++ 				   irq_idx, ret);
+++			ath11k_pcic_free_ce_irqs(ab, i);
++ 			return ret;
++ 		}
++ 
++@@ -746,8 +768,10 @@ int ath11k_pcic_config_irq(struct ath11k_base *ab)
++ 	}
++ 
++ 	ret = ath11k_pcic_ext_irq_config(ab);
++-	if (ret)
+++	if (ret) {
+++		ath11k_pcic_free_ce_irqs(ab, ab->hw_params.ce_count);
++ 		return ret;
+++	}
++ 
++ 	return 0;
++ }
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-02-wifi-ath11k-disable-the-wake-CE-interrupt-for-a-firmware-recovery.patch b/package/kernel/mac80211/patches/ath11k/998-02-wifi-ath11k-disable-the-wake-CE-interrupt-for-a-firmware-recovery.patch
+new file mode 100644
+index 0000000000..9b44d1489e
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-02-wifi-ath11k-disable-the-wake-CE-interrupt-for-a-firmware-recovery.patch
+@@ -0,0 +1,55 @@
++From 411a82943a12aca4a0d36661a1626f886d69a2bb Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:25 +0100
++Subject: [PATCH 02/13] wifi: ath11k: disable the wake CE interrupt for a
++ firmware recovery
++
++ath11k_pci_disable_ce_irqs_except_wake_irq() leaves the interrupt of
++CE ATH11K_PCI_CE_WAKE_IRQ enabled so that the firmware can wake a WoW
++suspended host. WCN6750 uses it as its ce_irq_disable hif op, so
++ath11k_core_reconfigure_on_crash() also leaves that interrupt enabled
++when it tears down the CE pipes for a firmware recovery. The recovery
++then starts the hif again, and ath11k_pcic_start() enables the
++interrupt of every CE, which for the wake CE is an enable_irq() at
++depth 0: "Unbalanced enable for IRQ" with a WARN on each recovery.
++Meanwhile the wake CE interrupt stays enabled and its tasklet is not
++killed while ath11k_ce_cleanup_pipes() and ath11k_hal_srng_clear() tear
++down the rings its handler services.
++
++Disable the wake CE as well when ATH11K_FLAG_CRASH_FLUSH is set, which
++ath11k_qmi_driver_event_work() sets on the firmware's SERVER_EXIT before
++the restart work runs, so that the disable and the enable in
++ath11k_pcic_start() pair up again. The WoW suspend and resume paths run
++without that flag and keep the wake CE armed.
++
++Fixes: 69ccee619a38 ("wifi: ath11k: Add WoW support for WCN6750")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/pcic.c | 11 +++++++++--
++ 1 file changed, 9 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/pcic.c b/drivers/net/wireless/ath/ath11k/pcic.c
++index 240c946..ebc4211 100644
++--- a/drivers/net/wireless/ath/ath11k/pcic.c
+++++ b/drivers/net/wireless/ath/ath11k/pcic.c
++@@ -914,8 +914,15 @@ void ath11k_pci_disable_ce_irqs_except_wake_irq(struct ath11k_base *ab)
++ 		ce_pipe = &ab->ce.ce_pipe[i];
++ 		irq_idx = ATH11K_PCI_IRQ_CE0_OFFSET + i;
++ 
++-		if (ath11k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR ||
++-		    i == ATH11K_PCI_CE_WAKE_IRQ)
+++		if (ath11k_ce_get_attr_flags(ab, i) & CE_ATTR_DIS_INTR)
+++			continue;
+++
+++		/* The wake CE stays armed for a WoW suspend, but not when the
+++		 * rings go away for a firmware recovery, which enables every CE
+++		 * again in ath11k_pcic_start().
+++		 */
+++		if (i == ATH11K_PCI_CE_WAKE_IRQ &&
+++		    !test_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags))
++ 			continue;
++ 
++ 		disable_irq_nosync(ab->irq_num[irq_idx]);
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-03-wifi-ath11k-stop-the-RX-replenish-retry-timer-in-the-CE-cleanup.patch b/package/kernel/mac80211/patches/ath11k/998-03-wifi-ath11k-stop-the-RX-replenish-retry-timer-in-the-CE-cleanup.patch
+new file mode 100644
+index 0000000000..f1c88664b8
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-03-wifi-ath11k-stop-the-RX-replenish-retry-timer-in-the-CE-cleanup.patch
+@@ -0,0 +1,55 @@
++From 4035c7fe252ef6e12ea842a7d8bcf036a117bb61 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:26 +0100
++Subject: [PATCH 03/13] wifi: ath11k: stop the RX replenish retry timer in the
++ CE cleanup
++
++ath11k_ce_rx_post_buf() and ath11k_ce_recv_process_cb() arm
++rx_replenish_retry when a receive buffer cannot be allocated or DMA
++mapped for a CE pipe, and the timer posts again from
++ath11k_ce_rx_post_buf(). ath11k_ahb_stop() deletes the timer before
++ath11k_ce_cleanup_pipes(), but ath11k_pcic_stop(), the hif stop of PCI
++devices and of WCN6750, and ath11k_core_reconfigure_on_crash() do not.
++A timer armed before either then maps and posts new receive buffers to
++the rings that ath11k_ce_rx_pipe_cleanup() empties without the ce_lock
++the timer posts under, and on PCI removal it can fire after
++ath11k_core_free() has freed the ath11k_base that holds it.
++
++Delete the timer in ath11k_ce_cleanup_pipes(), for all three callers,
++instead of in ath11k_ahb_stop() alone.
++
++Fixes: d5c65159f289 ("ath11k: driver for Qualcomm IEEE 802.11ax devices")
++Fixes: 7f4beda2ba03 ("ath11k: pci: add HAL, CE and core initialisation")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/ahb.c | 1 -
++ drivers/net/wireless/ath/ath11k/ce.c  | 1 +
++ 2 files changed, 1 insertion(+), 1 deletion(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/ahb.c b/drivers/net/wireless/ath/ath11k/ahb.c
++index b6dc05b..86cd7bf 100644
++--- a/drivers/net/wireless/ath/ath11k/ahb.c
+++++ b/drivers/net/wireless/ath/ath11k/ahb.c
++@@ -446,7 +446,6 @@ static void ath11k_ahb_ce_irq_disable_sync(struct ath11k_base *ab)
++ static void ath11k_ahb_stop(struct ath11k_base *ab)
++ {
++ 	ath11k_ahb_ce_irq_disable_sync(ab);
++-	timer_delete_sync(&ab->rx_replenish_retry);
++ 	ath11k_ce_cleanup_pipes(ab);
++ }
++ 
++diff --git a/drivers/net/wireless/ath/ath11k/ce.c b/drivers/net/wireless/ath/ath11k/ce.c
++index 08fd0ab..41e0801 100644
++--- a/drivers/net/wireless/ath/ath11k/ce.c
+++++ b/drivers/net/wireless/ath/ath11k/ce.c
++@@ -876,6 +876,7 @@ void ath11k_ce_cleanup_pipes(struct ath11k_base *ab)
++ 	if (!test_bit(ATH11K_FLAG_CE_RINGS_SETUP, &ab->dev_flags))
++ 		return;
++ 
+++	timer_delete_sync(&ab->rx_replenish_retry);
++ 	ath11k_ce_stop_shadow_timers(ab);
++ 
++ 	for (pipe_num = 0; pipe_num < ab->hw_params.ce_count; pipe_num++) {
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-04-wifi-ath11k-cancel-the-restart-work-on-PCI-removal-and-shutdown.patch b/package/kernel/mac80211/patches/ath11k/998-04-wifi-ath11k-cancel-the-restart-work-on-PCI-removal-and-shutdown.patch
+new file mode 100644
+index 0000000000..964edf6c32
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-04-wifi-ath11k-cancel-the-restart-work-on-PCI-removal-and-shutdown.patch
+@@ -0,0 +1,56 @@
++From ffd728c5fc0db47a196a6327d0061f3554425851 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:27 +0100
++Subject: [PATCH 04/13] wifi: ath11k: cancel the restart work on PCI removal
++ and shutdown
++
++ath11k_qmi_driver_event_work() queues restart_work when the firmware
++reports FW_INIT_DONE after a crash. ath11k_ahb_remove_prepare() cancels
++it, but ath11k_pci_remove() cancels only reset_work and dump_work, and
++the QMI event work runs until ath11k_qmi_deinit_service(), after
++ath11k_core_deinit(). A restart work queued before or during the removal
++then runs ath11k_core_reconfigure_on_crash() and the mac80211 restart
++against radios ath11k_core_deinit() has destroyed, or is drained by
++destroy_workqueue() in ath11k_core_free(). ath11k_pci_shutdown() cancels
++the same two works only, so a restart work there brings the device back
++up while or after ath11k_pci_power_down() powers it down.
++
++Cancel the QMI event work, which does nothing once
++ATH11K_FLAG_UNREGISTERING is set, and then the restart work, in both,
++before ath11k_core_deinit() and ath11k_pci_power_down().
++
++Fixes: 13da397f884d ("ath11k: add support for device recovery for QCA6390/WCN6855")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/pci.c | 8 ++++++++
++ 1 file changed, 8 insertions(+)
++
++diff --git a/drivers/net/wireless/ath/ath11k/pci.c b/drivers/net/wireless/ath/ath11k/pci.c
++index b4b26f9..6b4f31e 100644
++--- a/drivers/net/wireless/ath/ath11k/pci.c
+++++ b/drivers/net/wireless/ath/ath11k/pci.c
++@@ -1202,6 +1202,12 @@ static void ath11k_pci_remove(struct pci_dev *pdev)
++ 
++ 	cancel_work_sync(&ab->reset_work);
++ 	cancel_work_sync(&ab->dump_work);
+++	/*
+++	 * The QMI event work queues the restart work, and does nothing once
+++	 * ATH11K_FLAG_UNREGISTERING is set.
+++	 */
+++	cancel_work_sync(&ab->qmi.event_work);
+++	cancel_work_sync(&ab->restart_work);
++ 	ath11k_core_deinit(ab);
++ 
++ qmi_fail:
++@@ -1230,6 +1236,8 @@ static void ath11k_pci_shutdown(struct pci_dev *pdev)
++ 
++ 	cancel_work_sync(&ab->reset_work);
++ 	cancel_work_sync(&ab->dump_work);
+++	cancel_work_sync(&ab->qmi.event_work);
+++	cancel_work_sync(&ab->restart_work);
++ 
++ 	ath11k_pci_power_down(ab, false);
++ }
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-05-wifi-ath11k-power-cycle-on-a-reset-once-the-first-radio-waits.patch b/package/kernel/mac80211/patches/ath11k/998-05-wifi-ath11k-power-cycle-on-a-reset-once-the-first-radio-waits.patch
+new file mode 100644
+index 0000000000..6d4da2dfcb
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-05-wifi-ath11k-power-cycle-on-a-reset-once-the-first-radio-waits.patch
+@@ -0,0 +1,95 @@
++From 92d143ccf64155bba1257e49fc999b0f4ab8df10 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:28 +0100
++Subject: [PATCH 05/13] wifi: ath11k: power cycle on a reset once the first
++ radio waits
++
++ath11k_core_reset() restarts mac80211 on every started radio and waits
++up to ATH11K_RECOVER_START_TIMEOUT_HZ (20 s) for recovery_start before
++it powers the device down and up. ath11k_mac_wait_reconfigure() counts
++the radios that reach ath11k_mac_op_start() and completes recovery_start
++only when the count reaches ab->num_radios; each radio then waits up to
++ATH11K_RECONFIGURE_TIMEOUT_HZ (10 s) for the firmware to come back.
++
++Each radio is its own ieee80211_hw, and ieee80211_restart_work() holds
++the RTNL from before ieee80211_reconfig() calls drv_start(), so the
++restart of the second radio waits for the first radio's op_start to
++return. With two radios the count stays at 1: the first radio gives up
++waiting after 10 s and reconfigures its interfaces and stations on the
++firmware that has not been reset yet, while ath11k_core_reset() still
++waits, and the power cycle comes 10 s later under the reconfigured
++radio. With a radio that is not started, which never reaches op_start,
++the count stays short in the same way.
++
++Complete recovery_start from the first radio that waits in op_start:
++the radios after it cannot reach op_start before it returns, and they
++find reconfigure_complete done once the firmware is back.
++
++Fixes: 38194f3a605e ("ath11k: add synchronization operation between reconfigure of mac80211 and ath11k_base")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.c |  1 -
++ drivers/net/wireless/ath/ath11k/core.h |  1 -
++ drivers/net/wireless/ath/ath11k/mac.c  | 19 ++++++++-----------
++ 3 files changed, 8 insertions(+), 13 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
++index 4c668fb..0cdabe4 100644
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -2804,7 +2804,6 @@ static void ath11k_core_reset(struct work_struct *work)
++ 	ab->is_reset = true;
++ 	atomic_set(&ab->recovery_count, 0);
++ 	reinit_completion(&ab->recovery_start);
++-	atomic_set(&ab->recovery_start_count, 0);
++ 
++ 	ath11k_coredump_collect(ab);
++ 	ath11k_core_pre_reconfigure_recovery(ab);
++diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
++index 7c5259d..f6782ac 100644
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -1089,7 +1089,6 @@ struct ath11k_base {
++ 	struct work_struct reset_work;
++ 	atomic_t reset_count;
++ 	atomic_t recovery_count;
++-	atomic_t recovery_start_count;
++ 	bool is_reset;
++ 	struct completion reset_complete;
++ 	struct completion reconfigure_complete;
++diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
++index 86badbf..385d7fc 100644
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -6621,20 +6621,17 @@ static int ath11k_mac_config_mon_status_default(struct ath11k *ar, bool enable)
++ 
++ static void ath11k_mac_wait_reconfigure(struct ath11k_base *ab)
++ {
++-	int recovery_start_count;
++-
++ 	if (!ab->is_reset)
++ 		return;
++ 
++-	recovery_start_count = atomic_inc_return(&ab->recovery_start_count);
++-	ath11k_dbg(ab, ATH11K_DBG_MAC, "recovery start count %d\n", recovery_start_count);
++-
++-	if (recovery_start_count == ab->num_radios) {
++-		complete(&ab->recovery_start);
++-		ath11k_dbg(ab, ATH11K_DBG_MAC, "recovery started success\n");
++-	}
++-
++-	ath11k_dbg(ab, ATH11K_DBG_MAC, "waiting reconfigure...\n");
+++	/*
+++	 * Each radio is restarted by an ieee80211_restart_work() that holds
+++	 * the RTNL across ath11k_mac_op_start(), so the restart of the other
+++	 * radios waits for this one to return: the first radio to get here
+++	 * is all ath11k_core_reset() can wait for.
+++	 */
+++	complete(&ab->recovery_start);
+++	ath11k_dbg(ab, ATH11K_DBG_MAC, "recovery started, waiting reconfigure...\n");
++ 
++ 	wait_for_completion_timeout(&ab->reconfigure_complete,
++ 				    ATH11K_RECONFIGURE_TIMEOUT_HZ);
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-06-wifi-ath11k-end-a-reset-when-the-radios-it-restarted-are-back.patch b/package/kernel/mac80211/patches/ath11k/998-06-wifi-ath11k-end-a-reset-when-the-radios-it-restarted-are-back.patch
+new file mode 100644
+index 0000000000..6e924a070f
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-06-wifi-ath11k-end-a-reset-when-the-radios-it-restarted-are-back.patch
+@@ -0,0 +1,186 @@
++From 52172ff5385908bcd3b42dbc3c2402ec5afa220b Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:29 +0100
++Subject: [PATCH 06/13] wifi: ath11k: end a reset when the radios it restarted
++ are back
++
++ath11k_mac_op_reconfig_complete() ends a reset started by
++ath11k_core_reset() (reset_count back down, reset_complete, is_reset
++cleared) once recovery_count reaches ab->num_radios. But
++ath11k_core_post_reconfigure_recovery() restarts only the radios that
++are started: a radio in ATH11K_STATE_OFF, FTM or WEDGED never reports a
++restart, so with one radio down the reset never ends. is_reset then
++stays set, the next QMI SERVER_EXIT skips
++ath11k_core_pre_reconfigure_recovery(), the restart work no longer
++restarts the radios after a crash, and every later reset finds
++reset_count above 1, waits ATH11K_RESET_TIMEOUT_HZ for reset_complete
++and counts as a failed recovery. With no radio started at all, the
++reset also waits ATH11K_RECOVER_START_TIMEOUT_HZ for a radio to reach
++ath11k_mac_op_start() before it powers the device down.
++
++Count the radios whose mac80211 restart reports back, those that
++ath11k_core_post_reconfigure_recovery() restarts or finds restarting,
++and end the reset when that many have completed. When there are none,
++do not wait for one before the power cycle, and end the reset from the
++restart work once the firmware is back. The restart work reads is_reset
++once: the radio that its complete_all() wakes can end the reset before
++a second read, which would then restart that radio a second time.
++
++Fixes: 13da397f884d ("ath11k: add support for device recovery for QCA6390/WCN6855")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.c | 49 +++++++++++++++++++++-----
++ drivers/net/wireless/ath/ath11k/core.h |  3 ++
++ drivers/net/wireless/ath/ath11k/mac.c  |  9 ++---
++ 3 files changed, 45 insertions(+), 16 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
++index 0cdabe4..9c4cdcb 100644
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -2687,11 +2687,12 @@ void ath11k_core_firmware_going_down(struct ath11k_base *ab)
++ }
++ EXPORT_SYMBOL(ath11k_core_firmware_going_down);
++ 
++-static void ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
+++/* Returns the number of radios whose mac80211 restart reports back */
+++static int ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++ {
++ 	struct ath11k *ar;
++ 	struct ath11k_pdev *pdev;
++-	int i;
+++	int i, restarting = 0;
++ 
++ 	for (i = 0; i < ab->num_radios; i++) {
++ 		pdev = &ab->pdevs[i];
++@@ -2706,6 +2707,7 @@ static void ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++ 			ar->state = ATH11K_STATE_RESTARTING;
++ 			ath11k_core_halt(ar);
++ 			ieee80211_restart_hw(ar->hw);
+++			restarting++;
++ 			break;
++ 		case ATH11K_STATE_OFF:
++ 			ath11k_warn(ab,
++@@ -2713,6 +2715,7 @@ static void ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++ 				    i);
++ 			break;
++ 		case ATH11K_STATE_RESTARTING:
+++			restarting++;
++ 			break;
++ 		case ATH11K_STATE_RESTARTED:
++ 			ar->state = ATH11K_STATE_WEDGED;
++@@ -2730,11 +2733,30 @@ static void ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++ 		mutex_unlock(&ar->conf_mutex);
++ 	}
++ 	complete(&ab->driver_recovery);
+++
+++	return restarting;
+++}
+++
+++/**
+++ * ath11k_core_reset_done() - end a reset started by ath11k_core_reset()
+++ * @ab: device
+++ *
+++ * Called once every radio that the reset restarted has reported its
+++ * mac80211 restart complete, or by the restart work when it restarted none.
+++ */
+++void ath11k_core_reset_done(struct ath11k_base *ab)
+++{
+++	atomic_dec(&ab->reset_count);
+++	complete(&ab->reset_complete);
+++	ab->is_reset = false;
+++	atomic_set(&ab->fail_cont_count, 0);
+++	ath11k_dbg(ab, ATH11K_DBG_BOOT, "reset success\n");
++ }
++ 
++ static void ath11k_core_restart(struct work_struct *work)
++ {
++ 	struct ath11k_base *ab = container_of(work, struct ath11k_base, restart_work);
+++	bool is_reset;
++ 	int ret;
++ 
++ 	ret = ath11k_core_reconfigure_on_crash(ab);
++@@ -2743,10 +2765,18 @@ static void ath11k_core_restart(struct work_struct *work)
++ 		return;
++ 	}
++ 
++-	if (ab->is_reset)
+++	/*
+++	 * The radio that reconfigure_complete wakes can end the reset and
+++	 * clear is_reset before a second read.
+++	 */
+++	is_reset = READ_ONCE(ab->is_reset);
+++	if (is_reset)
++ 		complete_all(&ab->reconfigure_complete);
++ 
++-	if (!ab->is_reset)
+++	/* No radio reports back to end a reset that restarted none */
+++	if (is_reset && !ab->reset_radios)
+++		ath11k_core_reset_done(ab);
+++	else if (!is_reset)
++ 		ath11k_core_post_reconfigure_recovery(ab);
++ 
++ 	complete(&ab->restart_completed);
++@@ -2809,12 +2839,13 @@ static void ath11k_core_reset(struct work_struct *work)
++ 	ath11k_core_pre_reconfigure_recovery(ab);
++ 
++ 	reinit_completion(&ab->reconfigure_complete);
++-	ath11k_core_post_reconfigure_recovery(ab);
++-
++-	ath11k_dbg(ab, ATH11K_DBG_BOOT, "waiting recovery start...\n");
+++	ab->reset_radios = ath11k_core_post_reconfigure_recovery(ab);
++ 
++-	time_left = wait_for_completion_timeout(&ab->recovery_start,
++-						ATH11K_RECOVER_START_TIMEOUT_HZ);
+++	if (ab->reset_radios) {
+++		ath11k_dbg(ab, ATH11K_DBG_BOOT, "waiting recovery start...\n");
+++		wait_for_completion_timeout(&ab->recovery_start,
+++					    ATH11K_RECOVER_START_TIMEOUT_HZ);
+++	}
++ 
++ 	ath11k_hif_power_down(ab, false);
++ 	ath11k_hif_power_up(ab);
++diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
++index f6782ac..b333ac4 100644
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -1089,6 +1089,8 @@ struct ath11k_base {
++ 	struct work_struct reset_work;
++ 	atomic_t reset_count;
++ 	atomic_t recovery_count;
+++	/* radios restarted by the current ath11k_core_reset() */
+++	int reset_radios;
++ 	bool is_reset;
++ 	struct completion reset_complete;
++ 	struct completion reconfigure_complete;
++@@ -1348,6 +1350,7 @@ void ath11k_core_free_bdf(struct ath11k_base *ab, struct ath11k_board_data *bd);
++ int ath11k_core_check_dt(struct ath11k_base *ath11k);
++ int ath11k_core_check_smbios(struct ath11k_base *ab);
++ void ath11k_core_halt(struct ath11k *ar);
+++void ath11k_core_reset_done(struct ath11k_base *ab);
++ int ath11k_core_resume_early(struct ath11k_base *ab);
++ int ath11k_core_resume(struct ath11k_base *ab);
++ int ath11k_core_suspend(struct ath11k_base *ab);
++diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
++index 385d7fc..216c130 100644
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -9489,13 +9489,8 @@ ath11k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 			/* When there are multiple radios in an SOC,
++ 			 * the recovery has to be done for each radio
++ 			 */
++-			if (recovery_count == ab->num_radios) {
++-				atomic_dec(&ab->reset_count);
++-				complete(&ab->reset_complete);
++-				ab->is_reset = false;
++-				atomic_set(&ab->fail_cont_count, 0);
++-				ath11k_dbg(ab, ATH11K_DBG_BOOT, "reset success\n");
++-			}
+++			if (recovery_count == ab->reset_radios)
+++				ath11k_core_reset_done(ab);
++ 		}
++ 		if (ar->ab->hw_params.support_fw_mac_sequence) {
++ 			list_for_each_entry(arvif, &ar->arvifs, list) {
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-07-wifi-ath11k-do-not-fail-a-station-state-change-down-the-list.patch b/package/kernel/mac80211/patches/ath11k/998-07-wifi-ath11k-do-not-fail-a-station-state-change-down-the-list.patch
+new file mode 100644
+index 0000000000..667d538f9a
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-07-wifi-ath11k-do-not-fail-a-station-state-change-down-the-list.patch
+@@ -0,0 +1,77 @@
++From 1e3b148b2e004fc6535c3a6a29e7f2bfa22b46ec Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:30 +0100
++Subject: [PATCH 07/13] wifi: ath11k: do not fail a station state change down
++ the list
++
++mac80211 moves a station down its states whatever the driver returns,
++and it warns when the driver fails such a change ("Driver is not allowed
++to fail if the sta_state is transitioning down the list", and
++WARN_ON_ONCE() in __sta_info_destroy_part2()). ath11k_mac_op_sta_state()
++returns the error of the peer delete for NONE to NOTEXIST and of the
++disassociation for ASSOC to AUTH. These fail whenever the firmware does
++not answer, for example with -ESHUTDOWN from the WMI layer while the
++firmware is down for a recovery, or after the WMI timeouts of a crashed
++firmware that is not being recovered, so a station that leaves then
++triggers the warnings.
++
++Both branches tear down the host's state for the station whatever the
++firmware returns, except for two early returns. On a vdev_start_delay
++device, ath11k_mac_station_remove() returns before it frees the rx tid
++queues, deletes the peer and frees the station's stats when the early
++vdev stop fails; mac80211 frees the station all the same, so these
++leak. ath11k_station_disassoc() returns before it clears the peer's
++keys when the RTS/CTS protection update fails. Log both failures and
++go on, and return 0 for a change down the list; the warnings still say
++what the firmware failed.
++
++Fixes: d5c65159f289 ("ath11k: driver for Qualcomm IEEE 802.11ax devices")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/mac.c | 15 +++++++++++----
++ 1 file changed, 11 insertions(+), 4 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
++index 216c130..0e01ca9 100644
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -4990,7 +4990,8 @@ static int ath11k_station_disassoc(struct ath11k *ar,
++ 		arvif->num_legacy_stations--;
++ 		ret = ath11k_recalc_rtscts_prot(arvif);
++ 		if (ret)
++-			return ret;
+++			ath11k_warn(ar->ab, "failed to recalculate rts/cts prot for vdev %i: %d\n",
+++				    arvif->vdev_id, ret);
++ 	}
++ 
++ 	ret = ath11k_clear_peer_keys(arvif, sta->addr);
++@@ -10196,10 +10197,8 @@ static int ath11k_mac_station_remove(struct ath11k *ar,
++ 	    arvif->is_started &&
++ 	    arvif->vdev_type != WMI_VDEV_TYPE_AP) {
++ 		ret = ath11k_mac_stop_vdev_early(ar->hw, vif);
++-		if (ret) {
+++		if (ret)
++ 			ath11k_warn(ab, "failed to do early vdev stop: %d\n", ret);
++-			return ret;
++-		}
++ 	}
++ 
++ 	ath11k_dp_peer_cleanup(ar, arvif->vdev_id, sta->addr);
++@@ -10353,6 +10352,14 @@ static int ath11k_mac_op_sta_state(struct ieee80211_hw *hw,
++ 				    sta->addr);
++ 	}
++ 
+++	/*
+++	 * mac80211 moves the station down whatever is returned, and warns
+++	 * if the driver fails such a change. The host side is torn down above
+++	 * in any case, and the warning says what the firmware failed.
+++	 */
+++	if (new_state < old_state)
+++		ret = 0;
+++
++ 	mutex_unlock(&ar->conf_mutex);
++ 	return ret;
++ }
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-08-wifi-ath11k-restart-a-radio-whose-firmware-crashes-during-its-restart.patch b/package/kernel/mac80211/patches/ath11k/998-08-wifi-ath11k-restart-a-radio-whose-firmware-crashes-during-its-restart.patch
+new file mode 100644
+index 0000000000..67c96a3666
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-08-wifi-ath11k-restart-a-radio-whose-firmware-crashes-during-its-restart.patch
+@@ -0,0 +1,342 @@
++From e05fd0e9397a76b6a3cf2b836944a1c42fd2e509 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:31 +0100
++Subject: [PATCH 08/13] wifi: ath11k: restart a radio whose firmware crashes
++ during its restart
++
++ath11k restarts mac80211 for a firmware crash once the firmware is back:
++ath11k_core_post_reconfigure_recovery() moves each radio that is on to
++ATH11K_STATE_RESTARTING and calls ieee80211_restart_hw(), and
++ath11k_mac_op_start() moves it on to ATH11K_STATE_RESTARTED. If the
++firmware crashes again while mac80211 reconfigures the radio, the QMI
++SERVER_EXIT handler only sets ATH11K_FLAG_CRASH_FLUSH, and mac80211 is
++not told. Its reconfiguration goes on against the dead firmware:
++station state changes fail and ieee80211_reconfig_stations() warns, a
++failing ->start() or ->add_interface() makes mac80211 shut all
++interfaces down, and ath11k_mac_op_reconfig_complete() reports the
++radio recovered and wakes its queues. When the firmware is back,
++post_reconfigure_recovery() restarts the radio only if that
++reconfiguration has ended by then; a radio still in
++ATH11K_STATE_RESTARTED is marked wedged and never restarted.
++
++Request another restart for a radio in ATH11K_STATE_RESTARTED when the
++firmware goes down, before CRASH_FLUSH makes its calls fail. mac80211
++runs it once the running reconfiguration has ended; that the running one
++ends without the warnings and without shutting the interfaces down on a
++failing ->start() or ->add_interface() takes the mac80211 patch "wifi:
++mac80211: let a restart supersede a running reconfig". The new restart
++may start while the firmware is still down, so ath11k_mac_op_start()
++waits for post_reconfigure_recovery(), which now completes
++driver_recovery for all waiters, and halts the radio that the
++superseded restart may have set up again. driver_recovery starts out
++completed, so a restart that no crash precedes, such as the one after a
++failed WoW resume, does not wait. A restart whose firmware
++crashes during ath11k_mac_op_start() requests the next one itself. The
++superseded restart ends with the radio in ATH11K_STATE_RESTARTING, not
++on, and post_reconfigure_recovery() no longer marks such a radio
++wedged. ar->restart_again records the request; it and the changes of
++state to and from ATH11K_STATE_RESTARTED are under data_lock, which
++orders them against the SERVER_EXIT handler, as it does not take
++conf_mutex. reconfig_complete() reads ar->restart_again and moves the
++radio on or back to restarting in one data_lock section, so a crash
++either finds the radio on or has its restart request seen there.
++
++Fixes: d5c65159f289 ("ath11k: driver for Qualcomm IEEE 802.11ax devices")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.c | 57 ++++++++++++++++-
++ drivers/net/wireless/ath/ath11k/core.h |  7 ++
++ drivers/net/wireless/ath/ath11k/mac.c  | 88 ++++++++++++++++++++++++--
++ drivers/net/wireless/ath/ath11k/qmi.c  |  4 ++
++ 4 files changed, 150 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
++index 9c4cdcb..ed6534d 100644
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -2567,6 +2567,45 @@ static void ath11k_update_11d(struct work_struct *work)
++ 	}
++ }
++ 
+++/**
+++ * ath11k_core_restart_reconfiguring() - restart the radios that mac80211 is
+++ * restarting when the firmware goes down
+++ * @ab: device
+++ *
+++ * Called on a firmware crash before anything fails because of it. A radio in
+++ * ATH11K_STATE_RESTARTED is being reconfigured by mac80211 for an earlier
+++ * crash, against the firmware that is now gone. Request another restart for
+++ * it, which supersedes the running one and starts once the firmware is back.
+++ */
+++void ath11k_core_restart_reconfiguring(struct ath11k_base *ab)
+++{
+++	struct ath11k *ar;
+++	bool restart;
+++	int i;
+++
+++	/* ath11k_mac_op_start() tests it after it moved to RESTARTED */
+++	reinit_completion(&ab->driver_recovery);
+++
+++	for (i = 0; i < ab->num_radios; i++) {
+++		ar = ab->pdevs[i].ar;
+++		if (!ar)
+++			continue;
+++
+++		spin_lock_bh(&ar->data_lock);
+++		restart = ar->state == ATH11K_STATE_RESTARTED &&
+++			  !ar->restart_again;
+++		if (restart)
+++			ar->restart_again = true;
+++		spin_unlock_bh(&ar->data_lock);
+++
+++		if (restart) {
+++			ath11k_warn(ab, "firmware crashed while radio %d was restarting\n",
+++				    i);
+++			ieee80211_restart_hw(ar->hw);
+++		}
+++	}
+++}
+++
++ void ath11k_core_pre_reconfigure_recovery(struct ath11k_base *ab)
++ {
++ 	struct ath11k *ar;
++@@ -2718,7 +2757,18 @@ static int ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++ 			restarting++;
++ 			break;
++ 		case ATH11K_STATE_RESTARTED:
++-			ar->state = ATH11K_STATE_WEDGED;
+++			/*
+++			 * A restart superseded by another one has not ended
+++			 * yet; the next one restarts the radio.
+++			 */
+++			spin_lock_bh(&ar->data_lock);
+++			if (!ar->restart_again)
+++				ar->state = ATH11K_STATE_WEDGED;
+++			spin_unlock_bh(&ar->data_lock);
+++			if (ar->state == ATH11K_STATE_RESTARTED) {
+++				restarting++;
+++				break;
+++			}
++ 			fallthrough;
++ 		case ATH11K_STATE_WEDGED:
++ 			ath11k_warn(ab,
++@@ -2732,7 +2782,8 @@ static int ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++ 
++ 		mutex_unlock(&ar->conf_mutex);
++ 	}
++-	complete(&ab->driver_recovery);
+++	/* every radio waiting in ath11k_mac_op_start() goes on */
+++	complete_all(&ab->driver_recovery);
++ 
++ 	return restarting;
++ }
++@@ -3029,6 +3080,8 @@ struct ath11k_base *ath11k_core_alloc(struct device *dev, size_t priv_size,
++ 		return NULL;
++ 
++ 	init_completion(&ab->driver_recovery);
+++	/* no firmware recovery is pending until the first SERVER_EXIT */
+++	complete_all(&ab->driver_recovery);
++ 
++ 	ab->workqueue = create_singlethread_workqueue("ath11k_wq");
++ 	if (!ab->workqueue)
++diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
++index b333ac4..67ccbc4 100644
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -717,6 +717,12 @@ struct ath11k {
++ 	u8 mac_addr[ETH_ALEN];
++ 	struct ath11k_he ar_he;
++ 	enum ath11k_state state;
+++	/*
+++	 * The firmware crashed during the mac80211 restart of this radio and
+++	 * another restart was requested; protected by data_lock with the
+++	 * changes of state to and from ATH11K_STATE_RESTARTED.
+++	 */
+++	bool restart_again;
++ 	bool supports_6ghz;
++ 	struct {
++ 		struct completion started;
++@@ -1350,6 +1356,7 @@ void ath11k_core_free_bdf(struct ath11k_base *ab, struct ath11k_board_data *bd);
++ int ath11k_core_check_dt(struct ath11k_base *ath11k);
++ int ath11k_core_check_smbios(struct ath11k_base *ab);
++ void ath11k_core_halt(struct ath11k *ar);
+++void ath11k_core_restart_reconfiguring(struct ath11k_base *ab);
++ void ath11k_core_reset_done(struct ath11k_base *ab);
++ int ath11k_core_resume_early(struct ath11k_base *ab);
++ int ath11k_core_resume(struct ath11k_base *ab);
++diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
++index 0e01ca9..2673c98 100644
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -6675,11 +6675,32 @@ void ath11k_mac_sta_report_txrate(struct ath11k_sta *arsta)
++ 	arsta->last_txrate = arsta->txrate;
++ }
++ 
+++/*
+++ * A crash recovery restarts mac80211 once the firmware is back, but a radio
+++ * whose restart was superseded by a crash is restarted while the firmware is
+++ * still down. Wait for ath11k_core_post_reconfigure_recovery() before this
+++ * restart talks to the firmware. Returns false if it does not come.
+++ */
+++static bool ath11k_mac_wait_fw_recovery(struct ath11k *ar)
+++{
+++	struct ath11k_base *ab = ar->ab;
+++	enum ath11k_state state = READ_ONCE(ar->state);
+++
+++	if (ab->is_reset ||
+++	    (state != ATH11K_STATE_RESTARTING &&
+++	     state != ATH11K_STATE_RESTARTED))
+++		return true;
+++
+++	return wait_for_completion_timeout(&ab->driver_recovery,
+++					   ATH11K_RECONFIGURE_TIMEOUT_HZ);
+++}
+++
++ static int ath11k_mac_op_start(struct ieee80211_hw *hw)
++ {
++ 	struct ath11k *ar = hw->priv;
++ 	struct ath11k_base *ab = ar->ab;
++ 	struct ath11k_pdev *pdev = ar->pdev;
+++	bool fw_back, restart = false;
++ 	int ret;
++ 
++ 	if (ath11k_ftm_mode) {
++@@ -6688,22 +6709,48 @@ static int ath11k_mac_op_start(struct ieee80211_hw *hw)
++ 	}
++ 
++ 	ath11k_mac_drain_tx(ar);
+++	fw_back = ath11k_mac_wait_fw_recovery(ar);
++ 	mutex_lock(&ar->conf_mutex);
++ 
++ 	switch (ar->state) {
++ 	case ATH11K_STATE_OFF:
++ 		ar->state = ATH11K_STATE_ON;
+++		ar->restart_again = false;
++ 		break;
+++	case ATH11K_STATE_RESTARTED:
+++		/* ended by the restart that superseded it */
+++		if (WARN_ON(!ar->restart_again)) {
+++			ret = -EINVAL;
+++			goto err;
+++		}
+++		fallthrough;
++ 	case ATH11K_STATE_RESTARTING:
+++		/* the superseded restart may have set up the radio again */
+++		if (ar->restart_again)
+++			ath11k_core_halt(ar);
+++
+++		spin_lock_bh(&ar->data_lock);
+++		ar->restart_again = false;
++ 		ar->state = ATH11K_STATE_RESTARTED;
+++		spin_unlock_bh(&ar->data_lock);
+++
++ 		/* The restart work takes conf_mutex (spectral deinit), so
++ 		 * don't hold it while waiting for that work to finish.
++ 		 */
++ 		mutex_unlock(&ar->conf_mutex);
++ 		ath11k_mac_wait_reconfigure(ab);
++ 		mutex_lock(&ar->conf_mutex);
+++
+++		/*
+++		 * A crash after the wait that found the radio RESTARTING has
+++		 * not requested a restart for it.
+++		 */
+++		restart = fw_back && !ab->is_reset;
+++		if (restart && !completion_done(&ab->driver_recovery)) {
+++			ret = -ESHUTDOWN;
+++			goto err;
+++		}
++ 		break;
++-	case ATH11K_STATE_RESTARTED:
++ 	case ATH11K_STATE_WEDGED:
++ 	case ATH11K_STATE_ON:
++ 	case ATH11K_STATE_FTM:
++@@ -6809,9 +6856,27 @@ static int ath11k_mac_op_start(struct ieee80211_hw *hw)
++ 	return 0;
++ 
++ err:
++-	ar->state = ATH11K_STATE_OFF;
+++	/*
+++	 * A restart that fails because the firmware crashed again restarts
+++	 * once more, superseding this one.
+++	 */
+++	restart = restart && !completion_done(&ab->driver_recovery);
+++
+++	spin_lock_bh(&ar->data_lock);
+++	if (restart) {
+++		restart = !ar->restart_again;
+++		ar->restart_again = true;
+++		ar->state = ATH11K_STATE_RESTARTING;
+++	} else {
+++		ar->state = ATH11K_STATE_OFF;
+++	}
+++	spin_unlock_bh(&ar->data_lock);
+++
++ 	mutex_unlock(&ar->conf_mutex);
++ 
+++	if (restart)
+++		ieee80211_restart_hw(hw);
+++
++ 	return ret;
++ }
++ 
++@@ -6831,7 +6896,9 @@ static void ath11k_mac_op_stop(struct ieee80211_hw *hw, bool suspend)
++ 			   ret);
++ 
++ 	clear_bit(ATH11K_CAC_RUNNING, &ar->dev_flags);
+++	spin_lock_bh(&ar->data_lock);
++ 	ar->state = ATH11K_STATE_OFF;
+++	spin_unlock_bh(&ar->data_lock);
++ 	mutex_unlock(&ar->conf_mutex);
++ 
++ 	cancel_delayed_work_sync(&ar->scan.timeout);
++@@ -9459,16 +9526,29 @@ ath11k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 	struct ath11k_base *ab = ar->ab;
++ 	int recovery_count;
++ 	struct ath11k_vif *arvif;
+++	bool recovered;
++ 
++ 	if (reconfig_type != IEEE80211_RECONFIG_TYPE_RESTART)
++ 		return;
++ 
++ 	mutex_lock(&ar->conf_mutex);
++ 
++-	if (ar->state == ATH11K_STATE_RESTARTED) {
+++	/*
+++	 * If the firmware crashed during this restart and the restart that
+++	 * supersedes it has been requested, the radio is not back yet.
+++	 * Decided in one section with the move to on, so that a crash cannot
+++	 * request that restart for a radio this sets on.
+++	 */
+++	spin_lock_bh(&ar->data_lock);
+++	recovered = ar->state == ATH11K_STATE_RESTARTED && !ar->restart_again;
+++	if (ar->state == ATH11K_STATE_RESTARTED)
+++		ar->state = recovered ? ATH11K_STATE_ON :
+++					ATH11K_STATE_RESTARTING;
+++	spin_unlock_bh(&ar->data_lock);
+++
+++	if (recovered) {
++ 		ath11k_warn(ar->ab, "pdev %d successfully recovered\n",
++ 			    ar->pdev->pdev_id);
++-		ar->state = ATH11K_STATE_ON;
++ 		ieee80211_wake_queues(ar->hw);
++ 
++ 		if (ar->alpha2[0] != 0 && ar->alpha2[1] != 0) {
++diff --git a/drivers/net/wireless/ath/ath11k/qmi.c b/drivers/net/wireless/ath/ath11k/qmi.c
++index 1f11bf4..56f4356 100644
++--- a/drivers/net/wireless/ath/ath11k/qmi.c
+++++ b/drivers/net/wireless/ath/ath11k/qmi.c
++@@ -3416,6 +3416,10 @@ static void ath11k_qmi_driver_event_work(struct work_struct *work)
++ 				set_bit(ATH11K_FLAG_QMI_FAIL, &ab->dev_flags);
++ 			break;
++ 		case ATH11K_QMI_EVENT_SERVER_EXIT:
+++			/* before the driver calls of a restart fail on it */
+++			if (!ab->is_reset)
+++				ath11k_core_restart_reconfiguring(ab);
+++
++ 			set_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags);
++ 			set_bit(ATH11K_FLAG_RECOVERY, &ab->dev_flags);
++ 
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-09-wifi-ath11k-clear-is_reset-before-a-reset-ends.patch b/package/kernel/mac80211/patches/ath11k/998-09-wifi-ath11k-clear-is_reset-before-a-reset-ends.patch
+new file mode 100644
+index 0000000000..4e2d91d672
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-09-wifi-ath11k-clear-is_reset-before-a-reset-ends.patch
+@@ -0,0 +1,52 @@
++From 1c31f7f691fb77c853122ba20192e2172cef36ca Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:32 +0100
++Subject: [PATCH 09/13] wifi: ath11k: clear is_reset before a reset ends
++
++ath11k_core_reset_done() ends a reset by decrementing reset_count and
++completing reset_complete, and only then clears is_reset. A firmware
++crash reported in between queues a reset that finds reset_count back at
++zero, does not wait, and sets is_reset; the late store of the ending
++reset then clears it again. The new reset runs with is_reset clear:
++ath11k_mac_op_start() does not wait for its firmware in
++ath11k_mac_wait_reconfigure(), and ath11k_core_restart() treats its
++restart as one without a reset and never ends it.
++
++Clear is_reset and fail_cont_count first, and order those stores before
++the decrement with smp_mb__before_atomic(). The atomic_inc_return() in
++ath11k_core_reset() is fully ordered, so a reset that sees the
++decremented count also sees is_reset cleared, and its own store wins.
++
++Fixes: 13da397f884d ("ath11k: add support for device recovery for QCA6390/WCN6855")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.c | 11 +++++++++--
++ 1 file changed, 9 insertions(+), 2 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
++index ed6534d..64864da 100644
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -2797,10 +2797,17 @@ static int ath11k_core_post_reconfigure_recovery(struct ath11k_base *ab)
++  */
++ void ath11k_core_reset_done(struct ath11k_base *ab)
++ {
++-	atomic_dec(&ab->reset_count);
++-	complete(&ab->reset_complete);
++ 	ab->is_reset = false;
++ 	atomic_set(&ab->fail_cont_count, 0);
+++
+++	/*
+++	 * A reset that starts once reset_count is down sets is_reset; order
+++	 * the stores above before it. Pairs with the atomic_inc_return() in
+++	 * ath11k_core_reset().
+++	 */
+++	smp_mb__before_atomic();
+++	atomic_dec(&ab->reset_count);
+++	complete(&ab->reset_complete);
++ 	ath11k_dbg(ab, ATH11K_DBG_BOOT, "reset success\n");
++ }
++ 
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath11k/998-10-wifi-ath11k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch b/package/kernel/mac80211/patches/ath11k/998-10-wifi-ath11k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch
+new file mode 100644
+index 0000000000..f1c13f0be4
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/998-10-wifi-ath11k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch
+@@ -0,0 +1,226 @@
++From a9e954d03968689d6c52b4a367000bcd5e97499d Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:33 +0100
++Subject: [PATCH 10/13] wifi: ath11k: do not skip the reset for a crash during
++ a restart
++
++On PCI devices ath11k recovers from a firmware crash in
++ath11k_core_reset(), queued by the MHI RDDM callback: it halts the
++radios, power cycles the device and, once the firmware is back,
++ath11k_core_restart() lets the mac80211 restart of the radios go on.
++The reset ends in ath11k_mac_op_reconfig_complete(), which marks the
++radio on, reports it recovered and, after the last radio, calls
++ath11k_core_reset_done().
++
++If the firmware crashes again while mac80211 reconfigures a radio, the
++new reset finds reset_count above one and waits up to 20 s for
++reset_complete, as for a second report of the crash already being
++handled. Nothing tells the running reconfiguration: the RDDM callback
++does not set ATH11K_FLAG_CRASH_FLUSH, and the QMI SERVER_EXIT handler
++leaves the radios alone while is_reset is set. The reconfiguration goes
++on against the crashed firmware and ends in reconfig_complete(), which
++reports the radio recovered and ends the reset. The new reset then
++skips itself: the firmware stays crashed and nothing recovers it.
++
++A crash reported after the firmware of the previous reset is back is a
++new crash. Handle it as ath12k does:
++
++- The RDDM callback sets ATH11K_FLAG_CRASH_FLUSH before it queues the
++  reset, so WMI calls fail at once and a restart can tell that the
++  firmware is gone. ath11k_core_reconfigure_on_crash() clears it when
++  the firmware is back, as before.
++- ath11k_core_restart() records that the firmware is back in
++  ATH11K_FLAG_RESET_FW_READY. A reset that finds the flag set ends the
++  previous reset in its place, counted as a failed recovery so that the
++  limits on consecutive failures still apply, and runs as soon as the
++  restart work that set the flag has finished. reconfig_complete()
++  ends the reset only if it clears the flag itself, so exactly one of
++  them ends it.
++- A reset requests another mac80211 restart for a radio still being
++  restarted, as the SERVER_EXIT handler does since "wifi: ath11k:
++  restart a radio whose firmware crashes during its restart", so that
++  ath11k_core_post_reconfigure_recovery() does not mark it wedged.
++- A restart during which the firmware crashed and that no other restart
++  supersedes leaves its radio on, as a radio that runs when the firmware
++  crashes, without reporting it recovered or ending the reset; the reset
++  for the crash restarts it.
++- A reset that waited skips itself only if the firmware has not crashed
++  again since the previous reset brought it back.
++- A reset zeroes recovery_count only once post_reconfigure_recovery()
++  has taken conf_mutex of each radio, so a reconfig_complete() of the
++  restart it replaces, still running, does not count toward it and
++  leave the count above reset_radios.
++
++Fixes: 13da397f884d ("ath11k: add support for device recovery for QCA6390/WCN6855")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath11k/core.c | 46 ++++++++++++++++++++++----
++ drivers/net/wireless/ath/ath11k/core.h |  2 ++
++ drivers/net/wireless/ath/ath11k/mac.c  | 17 +++++++++-
++ drivers/net/wireless/ath/ath11k/mhi.c  |  5 ++-
++ 4 files changed, 61 insertions(+), 9 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/core.c b/drivers/net/wireless/ath/ath11k/core.c
++index 64864da..5a6c0c0 100644
++--- a/drivers/net/wireless/ath/ath11k/core.c
+++++ b/drivers/net/wireless/ath/ath11k/core.c
++@@ -2828,8 +2828,12 @@ static void ath11k_core_restart(struct work_struct *work)
++ 	 * clear is_reset before a second read.
++ 	 */
++ 	is_reset = READ_ONCE(ab->is_reset);
++-	if (is_reset)
+++	if (is_reset) {
+++		/* set before a restarted radio can report back */
+++		if (ab->reset_radios)
+++			set_bit(ATH11K_FLAG_RESET_FW_READY, &ab->dev_flags);
++ 		complete_all(&ab->reconfigure_complete);
+++	}
++ 
++ 	/* No radio reports back to end a reset that restarted none */
++ 	if (is_reset && !ab->reset_radios)
++@@ -2865,7 +2869,21 @@ static void ath11k_core_reset(struct work_struct *work)
++ 
++ 	reset_count = atomic_inc_return(&ab->reset_count);
++ 
++-	if (reset_count > 1) {
+++	if (reset_count > 1 &&
+++	    test_and_clear_bit(ATH11K_FLAG_RESET_FW_READY, &ab->dev_flags)) {
+++		/*
+++		 * The firmware that the previous reset brought back crashed
+++		 * while mac80211 restarted the radios. That reset is over and
+++		 * failed; this one replaces it once the restart work that
+++		 * brought the firmware back has finished.
+++		 */
+++		ath11k_warn(ab, "firmware crashed again during recovery\n");
+++		flush_work(&ab->restart_work);
+++		atomic_dec(&ab->reset_count);
+++
+++		ab->reset_fail_timeout = jiffies + ATH11K_RESET_FAIL_TIMEOUT_HZ;
+++		atomic_inc(&ab->fail_cont_count);
+++	} else if (reset_count > 1) {
++ 		/* Sometimes it happened another reset worker before the previous one
++ 		 * completed, then the second reset worker will destroy the previous one,
++ 		 * thus below is to avoid that.
++@@ -2876,28 +2894,42 @@ static void ath11k_core_reset(struct work_struct *work)
++ 		time_left = wait_for_completion_timeout(&ab->reset_complete,
++ 							ATH11K_RESET_TIMEOUT_HZ);
++ 
++-		if (time_left) {
+++		/*
+++		 * The previous reset ended. It covered this crash unless the
+++		 * firmware it brought back has crashed again since.
+++		 */
+++		if (time_left &&
+++		    !test_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags)) {
++ 			ath11k_dbg(ab, ATH11K_DBG_BOOT, "to skip reset\n");
++ 			atomic_dec(&ab->reset_count);
++ 			return;
++ 		}
++ 
++-		ab->reset_fail_timeout = jiffies + ATH11K_RESET_FAIL_TIMEOUT_HZ;
++-		/* Record the continuous recovery fail count when recovery failed*/
++-		atomic_inc(&ab->fail_cont_count);
+++		if (!time_left) {
+++			ab->reset_fail_timeout = jiffies + ATH11K_RESET_FAIL_TIMEOUT_HZ;
+++			/* Record the continuous recovery fail count when recovery failed*/
+++			atomic_inc(&ab->fail_cont_count);
+++		}
++ 	}
++ 
++ 	ath11k_dbg(ab, ATH11K_DBG_BOOT, "reset starting\n");
++ 
++ 	ab->is_reset = true;
++-	atomic_set(&ab->recovery_count, 0);
++ 	reinit_completion(&ab->recovery_start);
++ 
++ 	ath11k_coredump_collect(ab);
+++	/* a radio that mac80211 is still restarting is restarted again */
+++	ath11k_core_restart_reconfiguring(ab);
++ 	ath11k_core_pre_reconfigure_recovery(ab);
++ 
++ 	reinit_completion(&ab->reconfigure_complete);
++ 	ab->reset_radios = ath11k_core_post_reconfigure_recovery(ab);
+++	/*
+++	 * Only now: post_reconfigure_recovery() took the conf_mutex of each
+++	 * radio, so a radio still finishing the restart of a replaced reset
+++	 * has counted already.
+++	 */
+++	atomic_set(&ab->recovery_count, 0);
++ 
++ 	if (ab->reset_radios) {
++ 		ath11k_dbg(ab, ATH11K_DBG_BOOT, "waiting recovery start...\n");
++diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
++index 67ccbc4..f2d3a8f 100644
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -297,6 +297,8 @@ enum ath11k_dev_flags {
++ 	ATH11K_FLAG_FTM_SEGMENTED,
++ 	ATH11K_FLAG_CE_RINGS_SETUP,
++ 	ATH11K_FLAG_FW_DOWN,
+++	/* the firmware of the reset in progress is back */
+++	ATH11K_FLAG_RESET_FW_READY,
++ };
++ 
++ enum ath11k_monitor_flags {
++diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
++index 2673c98..20e0bd6 100644
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -9546,6 +9546,18 @@ ath11k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 					ATH11K_STATE_RESTARTING;
++ 	spin_unlock_bh(&ar->data_lock);
++ 
+++	/*
+++	 * The firmware crashed again during this restart, and no restart
+++	 * that supersedes it has been requested yet. The radio is up like a
+++	 * running one, and the recovery of the crash restarts it.
+++	 */
+++	if (recovered && test_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags)) {
+++		ath11k_warn(ab, "firmware crashed while pdev %d was restarting\n",
+++			    ar->pdev->pdev_id);
+++		ieee80211_wake_queues(ar->hw);
+++		goto out;
+++	}
+++
++ 	if (recovered) {
++ 		ath11k_warn(ar->ab, "pdev %d successfully recovered\n",
++ 			    ar->pdev->pdev_id);
++@@ -9570,7 +9582,9 @@ ath11k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 			/* When there are multiple radios in an SOC,
++ 			 * the recovery has to be done for each radio
++ 			 */
++-			if (recovery_count == ab->reset_radios)
+++			if (recovery_count == ab->reset_radios &&
+++			    test_and_clear_bit(ATH11K_FLAG_RESET_FW_READY,
+++					       &ab->dev_flags))
++ 				ath11k_core_reset_done(ab);
++ 		}
++ 		if (ar->ab->hw_params.support_fw_mac_sequence) {
++@@ -9581,6 +9595,7 @@ ath11k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 		}
++ 	}
++ 
+++out:
++ 	mutex_unlock(&ar->conf_mutex);
++ }
++ 
++diff --git a/drivers/net/wireless/ath/ath11k/mhi.c b/drivers/net/wireless/ath/ath11k/mhi.c
++index 89c64e1..a5b5f55 100644
++--- a/drivers/net/wireless/ath/ath11k/mhi.c
+++++ b/drivers/net/wireless/ath/ath11k/mhi.c
++@@ -313,8 +313,11 @@ static void ath11k_mhi_op_status_cb(struct mhi_controller *mhi_cntrl,
++ 		}
++ 
++ 		spin_lock_bh(&ab->base_lock);
++-		if (!(test_bit(ATH11K_FLAG_UNREGISTERING, &ab->dev_flags)))
+++		if (!(test_bit(ATH11K_FLAG_UNREGISTERING, &ab->dev_flags))) {
+++			/* a restart in progress must not take it for recovered */
+++			set_bit(ATH11K_FLAG_CRASH_FLUSH, &ab->dev_flags);
++ 			queue_work(ab->workqueue_aux, &ab->reset_work);
+++		}
++ 		spin_unlock_bh(&ab->base_lock);
++ 
++ 		break;
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath12k/999-11-wifi-ath12k-clear-is_reset-before-a-reset-ends.patch b/package/kernel/mac80211/patches/ath12k/999-11-wifi-ath12k-clear-is_reset-before-a-reset-ends.patch
+new file mode 100644
+index 0000000000..c39a5febb2
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/999-11-wifi-ath12k-clear-is_reset-before-a-reset-ends.patch
+@@ -0,0 +1,115 @@
++From b322670469a22bad0edd802939ab9d266bd49b74 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:34 +0100
++Subject: [PATCH 11/13] wifi: ath12k: clear is_reset before a reset ends
++
++ath12k ends a reset, in ath12k_mac_op_reconfig_complete() or in
++ath12k_core_restart() for a device that is not registered, by
++decrementing reset_count and completing reset_complete, and only then
++clears is_reset. A firmware crash reported in between queues a reset
++that finds reset_count back at zero, does not wait, and sets is_reset;
++the late store of the ending reset then clears it again. The new reset
++runs with is_reset clear, and its ath12k_core_restart() does not
++restart the hardware.
++
++Move the two copies of the end of a reset into ath12k_core_reset_done(),
++which clears is_reset and fail_cont_count first and orders those stores
++before the decrement with smp_mb__before_atomic(). The
++atomic_inc_return() in ath12k_core_reset() is fully ordered, so a reset
++that sees the decremented count also sees is_reset cleared, and its own
++store wins.
++
++Fixes: d889913205cf ("wifi: ath12k: driver for Qualcomm Wi-Fi 7 devices")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath12k/core.c | 33 ++++++++++++++++++++------
++ drivers/net/wireless/ath/ath12k/core.h |  1 +
++ drivers/net/wireless/ath/ath12k/mac.c  |  9 ++-----
++ 3 files changed, 29 insertions(+), 14 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
++index 7836f42..4f57b2a 100644
++--- a/drivers/net/wireless/ath/ath12k/core.c
+++++ b/drivers/net/wireless/ath/ath12k/core.c
++@@ -1661,6 +1661,30 @@ static void ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
++ 	complete(&ab->driver_recovery);
++ }
++ 
+++/**
+++ * ath12k_core_reset_done() - end a reset started by ath12k_core_reset()
+++ * @ab: device
+++ *
+++ * Called once every radio of @ab that the reset restarted has reported
+++ * its mac80211 restart complete, or by the restart work when the device
+++ * is not registered.
+++ */
+++void ath12k_core_reset_done(struct ath12k_base *ab)
+++{
+++	ab->is_reset = false;
+++	atomic_set(&ab->fail_cont_count, 0);
+++
+++	/*
+++	 * A reset that starts once reset_count is down sets is_reset; order
+++	 * the stores above before it. Pairs with the atomic_inc_return() in
+++	 * ath12k_core_reset().
+++	 */
+++	smp_mb__before_atomic();
+++	atomic_dec(&ab->reset_count);
+++	complete(&ab->reset_complete);
+++	ath12k_dbg(ab, ATH12K_DBG_BOOT, "reset success\n");
+++}
+++
++ static void ath12k_core_restart(struct work_struct *work)
++ {
++ 	struct ath12k_base *ab = container_of(work, struct ath12k_base, restart_work);
++@@ -1675,13 +1699,8 @@ static void ath12k_core_restart(struct work_struct *work)
++ 	}
++ 
++ 	if (ab->is_reset) {
++-		if (!test_bit(ATH12K_FLAG_REGISTERED, &ab->dev_flags)) {
++-			atomic_dec(&ab->reset_count);
++-			complete(&ab->reset_complete);
++-			ab->is_reset = false;
++-			atomic_set(&ab->fail_cont_count, 0);
++-			ath12k_dbg(ab, ATH12K_DBG_BOOT, "reset success\n");
++-		}
+++		if (!test_bit(ATH12K_FLAG_REGISTERED, &ab->dev_flags))
+++			ath12k_core_reset_done(ab);
++ 
++ 		mutex_lock(&ag->mutex);
++ 
++diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
++index 11c5e36..67f6659 100644
++--- a/drivers/net/wireless/ath/ath12k/core.h
+++++ b/drivers/net/wireless/ath/ath12k/core.h
++@@ -1284,6 +1284,7 @@ int ath12k_core_fetch_regdb(struct ath12k_base *ab, struct ath12k_board_data *bd
++ int ath12k_core_check_dt(struct ath12k_base *ath12k);
++ int ath12k_core_check_smbios(struct ath12k_base *ab);
++ void ath12k_core_halt(struct ath12k *ar);
+++void ath12k_core_reset_done(struct ath12k_base *ab);
++ int ath12k_core_resume_early(struct ath12k_base *ab);
++ int ath12k_core_resume(struct ath12k_base *ab);
++ int ath12k_core_suspend(struct ath12k_base *ab);
++diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
++index 3152457..f5b773e 100644
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -13649,13 +13649,8 @@ ath12k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 			/* When there are multiple radios in an SOC,
++ 			 * the recovery has to be done for each radio
++ 			 */
++-			if (recovery_count == ab->num_radios) {
++-				atomic_dec(&ab->reset_count);
++-				complete(&ab->reset_complete);
++-				ab->is_reset = false;
++-				atomic_set(&ab->fail_cont_count, 0);
++-				ath12k_dbg(ab, ATH12K_DBG_BOOT, "reset success\n");
++-			}
+++			if (recovery_count == ab->num_radios)
+++				ath12k_core_reset_done(ab);
++ 		}
++ 
++ 		list_for_each_entry(arvif, &ar->arvifs, list) {
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath12k/999-12-wifi-ath12k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch b/package/kernel/mac80211/patches/ath12k/999-12-wifi-ath12k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch
+new file mode 100644
+index 0000000000..e933b63368
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/999-12-wifi-ath12k-do-not-skip-the-reset-for-a-crash-during-a-restart.patch
+@@ -0,0 +1,188 @@
++From 7ccc9a068cc6d8ae8f21d93253ec29a52ecc4e01 Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:35 +0100
++Subject: [PATCH 12/13] wifi: ath12k: do not skip the reset for a crash during
++ a restart
++
++ath12k recovers from a firmware crash in ath12k_core_reset(): it halts
++the radios, power cycles the device and, once the firmware is back,
++ath12k_core_restart() asks mac80211 to restart every hw. The reset ends
++in ath12k_mac_op_reconfig_complete(), which marks the hw on, reports
++its radios recovered and, after the last one, decrements reset_count
++and completes reset_complete.
++
++If the firmware crashes again while mac80211 reconfigures the hw,
++the new reset finds reset_count above one and waits up to 20 s for
++reset_complete, as for a second report of the crash already being
++handled. The running reconfiguration goes on against the crashed
++firmware, with WMI commands failing under ATH12K_FLAG_CRASH_FLUSH,
++and ends in reconfig_complete(), which reports the radios recovered
++and completes reset_complete. The new reset then skips itself: the
++firmware stays crashed and nothing recovers it. If the reconfiguration
++fails instead, the new reset runs only after the 20 s timeout, and
++reset_count stays one too high from then on, so every later reset
++waits 20 s as well.
++
++A crash reported after the firmware of the previous reset is back is
++a new crash. ath12k_core_restart() records that the firmware is back
++in ATH12K_FLAG_RESET_FW_READY. A reset that finds the flag set ends
++the previous reset in its place, counted as a failed recovery so that
++the limits on consecutive failures still apply, and runs as soon as
++the restart work that set the flag has finished; reconfig_complete()
++ends the reset only if it clears the flag itself, so exactly one of
++them ends it. A restart during which the firmware crashed leaves its
++hw on, as a hw that runs when the firmware crashes, without reporting
++it recovered or ending the reset. mac80211 holds the wiphy lock across
++the reconfiguration and the reset takes it before it halts the radios,
++so the reset then halts the hw and has it restarted like any running
++hw. A reset that waited skips itself only if the firmware has not
++crashed again since the previous reset brought it back. A reset zeroes
++recovery_count only once ath12k_core_post_reconfigure_recovery() has
++taken the wiphy lock of each hw, so a reconfig_complete() of the
++restart it replaces, still running, does not count toward it.
++
++Fixes: d889913205cf ("wifi: ath12k: driver for Qualcomm Wi-Fi 7 devices")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath12k/core.c | 44 ++++++++++++++++++++++----
++ drivers/net/wireless/ath/ath12k/core.h |  2 ++
++ drivers/net/wireless/ath/ath12k/mac.c  | 16 +++++++++-
++ 3 files changed, 54 insertions(+), 8 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
++index 4f57b2a..8d7a372 100644
++--- a/drivers/net/wireless/ath/ath12k/core.c
+++++ b/drivers/net/wireless/ath/ath12k/core.c
++@@ -1699,8 +1699,12 @@ static void ath12k_core_restart(struct work_struct *work)
++ 	}
++ 
++ 	if (ab->is_reset) {
++-		if (!test_bit(ATH12K_FLAG_REGISTERED, &ab->dev_flags))
+++		if (!test_bit(ATH12K_FLAG_REGISTERED, &ab->dev_flags)) {
++ 			ath12k_core_reset_done(ab);
+++		} else {
+++			/* the reset ends once mac80211 has restarted the radios */
+++			set_bit(ATH12K_FLAG_RESET_FW_READY, &ab->dev_flags);
+++		}
++ 
++ 		mutex_lock(&ag->mutex);
++ 
++@@ -1747,7 +1751,21 @@ static void ath12k_core_reset(struct work_struct *work)
++ 
++ 	reset_count = atomic_inc_return(&ab->reset_count);
++ 
++-	if (reset_count > 1) {
+++	if (reset_count > 1 &&
+++	    test_and_clear_bit(ATH12K_FLAG_RESET_FW_READY, &ab->dev_flags)) {
+++		/*
+++		 * The firmware that the previous reset brought back crashed
+++		 * while mac80211 restarted the radios. That reset is over and
+++		 * failed; this one replaces it once the restart work that
+++		 * brought the firmware back has finished.
+++		 */
+++		ath12k_warn(ab, "firmware crashed again during recovery\n");
+++		flush_work(&ab->restart_work);
+++		atomic_dec(&ab->reset_count);
+++
+++		ab->reset_fail_timeout = jiffies + ATH12K_RESET_FAIL_TIMEOUT_HZ;
+++		fail_cont_count = atomic_inc_return(&ab->fail_cont_count);
+++	} else if (reset_count > 1) {
++ 		/* Sometimes it happened another reset worker before the previous one
++ 		 * completed, then the second reset worker will destroy the previous one,
++ 		 * thus below is to avoid that.
++@@ -1757,7 +1775,12 @@ static void ath12k_core_reset(struct work_struct *work)
++ 		reinit_completion(&ab->reset_complete);
++ 		time_left = wait_for_completion_timeout(&ab->reset_complete,
++ 							ATH12K_RESET_TIMEOUT_HZ);
++-		if (time_left) {
+++		/*
+++		 * The previous reset ended. It covered this crash unless the
+++		 * firmware it brought back has crashed again since.
+++		 */
+++		if (time_left &&
+++		    !test_bit(ATH12K_FLAG_CRASH_FLUSH, &ab->dev_flags)) {
++ 			ath12k_dbg(ab, ATH12K_DBG_BOOT, "to skip reset\n");
++ 			atomic_dec(&ab->reset_count);
++ 			return;
++@@ -1774,20 +1797,27 @@ static void ath12k_core_reset(struct work_struct *work)
++ 			return;
++ 		}
++ 
++-		ab->reset_fail_timeout = jiffies + ATH12K_RESET_FAIL_TIMEOUT_HZ;
++-		/* Record the continuous recovery fail count when recovery failed*/
++-		fail_cont_count = atomic_inc_return(&ab->fail_cont_count);
+++		if (!time_left) {
+++			ab->reset_fail_timeout = jiffies + ATH12K_RESET_FAIL_TIMEOUT_HZ;
+++			/* Record the continuous recovery fail count when recovery failed*/
+++			fail_cont_count = atomic_inc_return(&ab->fail_cont_count);
+++		}
++ 	}
++ 
++ 	ath12k_dbg(ab, ATH12K_DBG_BOOT, "reset starting\n");
++ 
++ 	ab->is_reset = true;
++-	atomic_set(&ab->recovery_count, 0);
++ 
++ 	ath12k_coredump_collect(ab);
++ 	ath12k_core_pre_reconfigure_recovery(ab);
++ 
++ 	ath12k_core_post_reconfigure_recovery(ab);
+++	/*
+++	 * Only now: post_reconfigure_recovery() took the wiphy lock of each
+++	 * hw, so a hw still finishing the restart of a replaced reset has
+++	 * counted already.
+++	 */
+++	atomic_set(&ab->recovery_count, 0);
++ 
++ 	ath12k_dbg(ab, ATH12K_DBG_BOOT, "waiting recovery start...\n");
++ 
++diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
++index 67f6659..54f3cf1 100644
++--- a/drivers/net/wireless/ath/ath12k/core.h
+++++ b/drivers/net/wireless/ath/ath12k/core.h
++@@ -283,6 +283,8 @@ enum ath12k_dev_flags {
++ 	ATH12K_FLAG_FTM_SEGMENTED,
++ 	ATH12K_FLAG_FIXED_MEM_REGION,
++ 	ATH12K_FLAG_WMI_READY,
+++	/* the firmware of the reset in progress is back */
+++	ATH12K_FLAG_RESET_FW_READY,
++ };
++ 
++ struct ath12k_tx_conf {
++diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
++index f5b773e..7b2ff7f 100644
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -13611,6 +13611,18 @@ ath12k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 	ah->state = ATH12K_HW_STATE_ON;
++ 	ieee80211_wake_queues(hw);
++ 
+++	/*
+++	 * The firmware crashed again during this restart. The hardware is up
+++	 * like a running one, and the reset queued for the crash restarts it.
+++	 */
+++	for_each_ar(ah, ar, i) {
+++		if (test_bit(ATH12K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags)) {
+++			ath12k_warn(ar->ab, "firmware crashed while pdev %d was restarting\n",
+++				    ar->pdev->pdev_id);
+++			return;
+++		}
+++	}
+++
++ 	for_each_ar(ah, ar, i) {
++ 		ab = ar->ab;
++ 
++@@ -13649,7 +13661,9 @@ ath12k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 			/* When there are multiple radios in an SOC,
++ 			 * the recovery has to be done for each radio
++ 			 */
++-			if (recovery_count == ab->num_radios)
+++			if (recovery_count == ab->num_radios &&
+++			    test_and_clear_bit(ATH12K_FLAG_RESET_FW_READY,
+++					       &ab->dev_flags))
++ 				ath12k_core_reset_done(ab);
++ 		}
++ 
++-- 
++2.52.0.windows.1
++
+diff --git a/package/kernel/mac80211/patches/ath12k/999-13-wifi-ath12k-end-a-reset-when-the-radios-it-restarted-are-back.patch b/package/kernel/mac80211/patches/ath12k/999-13-wifi-ath12k-end-a-reset-when-the-radios-it-restarted-are-back.patch
+new file mode 100644
+index 0000000000..dcddb52e54
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/999-13-wifi-ath12k-end-a-reset-when-the-radios-it-restarted-are-back.patch
+@@ -0,0 +1,132 @@
++From c70b787c29a90fb2c173d6f3ec386ae811a0e17e Mon Sep 17 00:00:00 2001
++From: Julius Bairaktaris <julius@bairaktaris.de>
++Date: Mon, 7 Dec 2026 00:04:36 +0100
++Subject: [PATCH 13/13] wifi: ath12k: end a reset when the radios it restarted
++ are back
++
++ath12k_mac_op_reconfig_complete() ends a reset started by
++ath12k_core_reset() once recovery_count reaches ab->num_radios. But
++ath12k_core_post_reconfigure_recovery() halts only the hw that are
++started, and mac80211 does not call ->reconfig_complete() for a hw
++that is not open: the radios of a hw that is down never report a
++restart, so the reset never ends. That is the case for every reset of a
++device whose radios are each in a hw of their own, without MLO, while
++one of those hw is down, and for any device whose hw are all down.
++is_reset then stays set and ATH12K_FLAG_RESET_FW_READY stays set.
++Every later crash is taken for a crash during that reset's restart and
++counts as a failed recovery, and after ATH12K_RESET_MAX_FAIL_COUNT_FINAL
++of them no reset runs at all until the driver is reloaded.
++
++Count the radios of the device in the hw whose mac80211 restart reports
++back, those that ath12k_core_post_reconfigure_recovery() halts or finds
++restarting, and end the reset when that many have completed. When there
++are none, end the reset from the restart work once the firmware is
++back, as for a device that is not registered.
++
++Fixes: d889913205cf ("wifi: ath12k: driver for Qualcomm Wi-Fi 7 devices")
++Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
++---
++ drivers/net/wireless/ath/ath12k/core.c | 22 +++++++++++++++++-----
++ drivers/net/wireless/ath/ath12k/core.h |  2 ++
++ drivers/net/wireless/ath/ath12k/mac.c  |  2 +-
++ 3 files changed, 20 insertions(+), 6 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
++index 8d7a372..2e1dbb7 100644
++--- a/drivers/net/wireless/ath/ath12k/core.c
+++++ b/drivers/net/wireless/ath/ath12k/core.c
++@@ -1609,12 +1609,13 @@ static void ath12k_update_11d(struct work_struct *work)
++ 	}
++ }
++ 
++-static void ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
+++/* Returns the number of radios of @ab whose mac80211 restart reports back */
+++static int ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
++ {
++ 	struct ath12k_hw_group *ag = ab->ag;
++ 	struct ath12k_hw *ah;
++ 	struct ath12k *ar;
++-	int i, j;
+++	int i, j, restarting = 0;
++ 
++ 	for (i = 0; i < ag->num_hw; i++) {
++ 		ah = ath12k_ag_to_ah(ag, i);
++@@ -1654,11 +1655,20 @@ static void ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
++ 			break;
++ 		}
++ 
+++		if (ah->state == ATH12K_HW_STATE_RESTARTING) {
+++			for_each_ar(ah, ar, j) {
+++				if (ar->ab == ab)
+++					restarting++;
+++			}
+++		}
+++
++ 		mutex_unlock(&ah->hw_mutex);
++ 		wiphy_unlock(ah->hw->wiphy);
++ 	}
++ 
++ 	complete(&ab->driver_recovery);
+++
+++	return restarting;
++ }
++ 
++ /**
++@@ -1667,7 +1677,7 @@ static void ath12k_core_post_reconfigure_recovery(struct ath12k_base *ab)
++  *
++  * Called once every radio of @ab that the reset restarted has reported
++  * its mac80211 restart complete, or by the restart work when the device
++- * is not registered.
+++ * is not registered or the reset restarted none.
++  */
++ void ath12k_core_reset_done(struct ath12k_base *ab)
++ {
++@@ -1699,7 +1709,9 @@ static void ath12k_core_restart(struct work_struct *work)
++ 	}
++ 
++ 	if (ab->is_reset) {
++-		if (!test_bit(ATH12K_FLAG_REGISTERED, &ab->dev_flags)) {
+++		/* No radio reports back to end a reset that restarted none */
+++		if (!test_bit(ATH12K_FLAG_REGISTERED, &ab->dev_flags) ||
+++		    !ab->reset_radios) {
++ 			ath12k_core_reset_done(ab);
++ 		} else {
++ 			/* the reset ends once mac80211 has restarted the radios */
++@@ -1811,7 +1823,7 @@ static void ath12k_core_reset(struct work_struct *work)
++ 	ath12k_coredump_collect(ab);
++ 	ath12k_core_pre_reconfigure_recovery(ab);
++ 
++-	ath12k_core_post_reconfigure_recovery(ab);
+++	ab->reset_radios = ath12k_core_post_reconfigure_recovery(ab);
++ 	/*
++ 	 * Only now: post_reconfigure_recovery() took the wiphy lock of each
++ 	 * hw, so a hw still finishing the restart of a replaced reset has
++diff --git a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
++index 54f3cf1..4d041b6 100644
++--- a/drivers/net/wireless/ath/ath12k/core.h
+++++ b/drivers/net/wireless/ath/ath12k/core.h
++@@ -1069,6 +1069,8 @@ struct ath12k_base {
++ 	struct work_struct reset_work;
++ 	atomic_t reset_count;
++ 	atomic_t recovery_count;
+++	/* radios of this device restarted by the current ath12k_core_reset() */
+++	int reset_radios;
++ 	bool is_reset;
++ 	struct completion reset_complete;
++ 	/* continuous recovery fail count */
++diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
++index 7b2ff7f..1cbff86 100644
++--- a/drivers/net/wireless/ath/ath12k/mac.c
+++++ b/drivers/net/wireless/ath/ath12k/mac.c
++@@ -13661,7 +13661,7 @@ ath12k_mac_op_reconfig_complete(struct ieee80211_hw *hw,
++ 			/* When there are multiple radios in an SOC,
++ 			 * the recovery has to be done for each radio
++ 			 */
++-			if (recovery_count == ab->num_radios &&
+++			if (recovery_count == ab->reset_radios &&
++ 			    test_and_clear_bit(ATH12K_FLAG_RESET_FW_READY,
++ 					       &ab->dev_flags))
++ 				ath12k_core_reset_done(ab);
++-- 
++2.52.0.windows.1
++
+-- 
+2.43.0
+
