@@ -85,7 +85,14 @@ as they are.
 
 ## 5. Install
 
-Copy the sysupgrade image to `/tmp`, then:
+Copy the sysupgrade image to `/tmp` from a PC (OpenWrt's SSH server has no
+SFTP, so `scp` needs `-O`):
+
+```
+scp -O openwrt-ipq806x-generic-mojo_c-130-squashfs-sysupgrade.bin root@<AP address>:/tmp/
+```
+
+Then on the AP:
 
 ```
 sysupgrade -n /tmp/openwrt-ipq806x-generic-mojo_c-130-squashfs-sysupgrade.bin

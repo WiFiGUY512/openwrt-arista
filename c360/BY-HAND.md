@@ -91,7 +91,7 @@ else.
 ## 4. Write OpenWrt to NAND slot 0
 
 ```
-scp ...-squashfs-factory.ubi root@<AP>:/tmp/factory.ubi
+scp -O ...-squashfs-factory.ubi root@<AP>:/tmp/factory.ubi
 ssh root@<AP>
   M=$(grep '"rootfs"' /proc/mtd | cut -d: -f1)
   ubidetach -p /dev/$M 2>/dev/null
