@@ -64,7 +64,8 @@ less 0158-0161 (the pull request's own PPE and EDMA patches replace those):
 ## Seen on a unit
 
 One unit, in RAM only so far (vendor U-Boot 2016.01-02766, the 19.x
-firmware's), 2026-12-07 to 12-22, with the same device tree and patches:
+firmware's), 2026-12-07 to 12-22, on test images with these patches. The
+published build (278) itself has not been started on a unit yet:
 
 - both cards and all three bands up; the 2.4 GHz card registers 2.4 GHz
   only;
@@ -75,15 +76,27 @@ firmware's), 2026-12-07 to 12-22, with the same device tree and patches:
 
 Not yet: an install to the eMMC, a boot from it, sysupgrade, the board
 data read from slot 1 on a unit (checked off the unit against a copy of
-Arista's 19.x system: the same bytes as the RAM tests used), the
+Arista's 19.x system: the same bytes as the RAM tests used; 22.x's board
+files have the same size and layout but other contents, and no radio has
+been started with them here), the
 Bluetooth or GNSS radio (a second UART, not identified), the RTC
 (pcf85263) and the second I/O expander.
 
 ## Installing
 
-With the network installer, as for every model, once it has the O-435:
+With the network installer, as for every model:
 [openwrt-arista-installer/install](https://github.com/WiFiGUY512/openwrt-arista-installer/blob/main/install/README.md).
+It saves the AP's own firmware and settings to the PC first. It has not
+installed an O-435 yet: have a console cable at hand for the first one.
 
 **Arista 22.x cannot be installed over.** Its U-Boot refuses kernels that
 Arista has not signed. Downgrade to Arista 20.x or older first (Arista's
 own downgrade), then install.
+
+**An AP that was downgraded from 22.x still has 22.x in slot 1**, and that is
+the system the install keeps as the fallback. If OpenWrt ever fails to start,
+Arista 22.x runs. If it can then reach its Arista server, it may fetch an
+Arista upgrade by itself, and an upgrade to 22.x replaces U-Boot with the one
+that refuses OpenWrt (read from 22.3.1F's files, not seen happen). Keep such
+an AP off networks from which it can reach Arista's cloud. Undoing it takes
+another Arista downgrade.
