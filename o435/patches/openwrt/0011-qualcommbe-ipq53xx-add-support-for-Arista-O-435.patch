@@ -1,7 +1,7 @@
-From d4410602688d55b2dfd35ef3ea0a89c9f6b5f2ee Mon Sep 17 00:00:00 2001
+From 4cd255420b66099aee0290764030ce6384c965ec Mon Sep 17 00:00:00 2001
 From: Christopher Griffin <christophergriffin05@gmail.com>
 Date: Tue, 22 Dec 2026 01:18:01 -0600
-Subject: [PATCH 11/11] qualcommbe: ipq53xx: add support for Arista O-435
+Subject: [PATCH] qualcommbe: ipq53xx: add support for Arista O-435
 
 The Arista O-435 is an outdoor Wi-Fi 7 access point.
 
@@ -20,11 +20,9 @@ Hardware:
 
 OpenWrt runs from the vendor's eMMC slot 0: the kernel FIT in 0:HLOS
 (p1), squashfs in rootfs (p3), the overlay in rootfs_data (p5).
-Slot 1 keeps the vendor firmware, so the Wi-Fi board data can come
-from it: Arista's bdwlan files for the two cards are read from its
-squashfs at the first boot (preinit) and written to the overlay as
-ath12k's board-2.bin, under the variants the device tree names. The
-image carries no vendor files. The calibration comes from 0:ART.
+Slot 1 keeps the vendor firmware. The board data of the two cards
+comes from ipq-wifi-arista_o-435, under the variants the device tree
+names, and the calibration from 0:ART.
 
 The card on pcie0 also advertises 5 and 6 GHz in its board data, and a
 5 GHz scan crashes its firmware, so the device tree limits it to
@@ -53,20 +51,16 @@ Assisted-by: Claude:claude-opus-5-5
  .../ipq53xx/base-files/etc/board.d/02_network |  15 +
  .../etc/hotplug.d/firmware/11-ath12k-caldata  |  27 +
  .../hotplug.d/ieee80211/12-arista-o-435-leds  |  28 +
- .../lib/preinit/81_arista_o435_board_data     |  12 +
  .../base-files/lib/upgrade/platform.sh        |  31 ++
- .../usr/libexec/arista-o435-board-data        |  94 ++++
  .../linux/qualcommbe/ipq53xx/config-default   |  14 +
- 11 files changed, 751 insertions(+)
+ 9 files changed, 645 insertions(+)
  create mode 100644 package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
  create mode 100644 target/linux/qualcommbe/dts/ipq5332-arista-o-435.dts
  create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
  create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network
  create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/firmware/11-ath12k-caldata
  create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-435-leds
- create mode 100644 target/linux/qualcommbe/ipq53xx/base-files/lib/preinit/81_arista_o435_board_data
  create mode 100644 target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh
- create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/usr/libexec/arista-o435-board-data
 
 diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx b/package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
 new file mode 100644
@@ -582,7 +576,7 @@ index 0000000000..f2440bfdb0
 +	};
 +};
 diff --git a/target/linux/qualcommbe/image/ipq53xx.mk b/target/linux/qualcommbe/image/ipq53xx.mk
-index 81bf175473..ae5f116219 100644
+index 81bf175473..704a2590b0 100644
 --- a/target/linux/qualcommbe/image/ipq53xx.mk
 +++ b/target/linux/qualcommbe/image/ipq53xx.mk
 @@ -21,3 +21,16 @@ define Build/fit-inline-rootfs
@@ -597,9 +591,9 @@ index 81bf175473..ae5f116219 100644
 +	DEVICE_MODEL := O-435
 +	DEVICE_DTS := ipq5332-arista-o-435
 +	SOC := ipq5332
-+	DEVICE_PACKAGES := ath12k-firmware-qcn9274 f2fsck kmod-ath12k \
-+		kmod-gpio-pca953x kmod-phy-realtek mkf2fs rtl826x-firmware \
-+		squashfs-tools-unsquashfs
++	DEVICE_PACKAGES := ath12k-firmware-qcn9274 f2fsck \
++		ipq-wifi-arista_o-435 kmod-ath12k kmod-gpio-pca953x \
++		kmod-phy-realtek mkf2fs rtl826x-firmware
 +endef
 +TARGET_DEVICES += arista_o-435
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
@@ -712,24 +706,6 @@ index 0000000000..ae289bba75
 +for led in $leds; do
 +	echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
 +done
-diff --git a/target/linux/qualcommbe/ipq53xx/base-files/lib/preinit/81_arista_o435_board_data b/target/linux/qualcommbe/ipq53xx/base-files/lib/preinit/81_arista_o435_board_data
-new file mode 100644
-index 0000000000..0cf5748ddc
---- /dev/null
-+++ b/target/linux/qualcommbe/ipq53xx/base-files/lib/preinit/81_arista_o435_board_data
-@@ -0,0 +1,12 @@
-+# Arista O-435: the cards' board data into the overlay, before ath12k
-+# loads (/usr/libexec/arista-o435-board-data).
-+
-+arista_o435_board_data() {
-+	case "$(board_name)" in
-+	arista,o-435)
-+		/usr/libexec/arista-o435-board-data
-+		;;
-+	esac
-+}
-+
-+boot_hook_add preinit_main arista_o435_board_data
 diff --git a/target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh
 new file mode 100644
 index 0000000000..ab5398f2c0
@@ -767,106 +743,6 @@ index 0000000000..ab5398f2c0
 +		;;
 +	esac
 +}
-diff --git a/target/linux/qualcommbe/ipq53xx/base-files/usr/libexec/arista-o435-board-data b/target/linux/qualcommbe/ipq53xx/base-files/usr/libexec/arista-o435-board-data
-new file mode 100755
-index 0000000000..bb2eae54f8
---- /dev/null
-+++ b/target/linux/qualcommbe/ipq53xx/base-files/usr/libexec/arista-o435-board-data
-@@ -0,0 +1,94 @@
-+#!/bin/sh
-+#
-+# Arista O-435 on OpenWrt: the board data of its two QCN9224 cards, taken
-+# from the Arista firmware on the unit's own eMMC and written as ath12k's
-+# board-2.bin. The calibration comes from ART (11-ath12k-caldata); this is
-+# the board data that goes with it.
-+#
-+# Arista ships it in its root file system as
-+# /lib/firmware/IPQ5332/WIFI_FW/qcn9224/bdwlan.b0007 (the 2.4 GHz card on
-+# pcie0) and bdwlan.b1006 (the 5 and 6 GHz card on pcie1). The image carries
-+# none of Arista's files, and ath12k-firmware-qcn9274's own board-2.bin has
-+# no entry for these cards: without this file ath12k would take Qualcomm's
-+# reference board data (board id 255).
-+#
-+# The install leaves Arista's firmware in slot 1 (rootfs_1); this reads it
-+# from there, or from slot 0 (rootfs) when that one has it. The file goes to
-+# the overlay, with a .source next to it, once; preinit runs this at every
-+# boot and it does nothing while both are there. FORCE=1 writes it again.
-+
-+FW=/lib/firmware/ath12k/QCN9274/hw2.0
-+SRC=lib/firmware/IPQ5332/WIFI_FW/qcn9224
-+
-+log() {
-+	echo "arista-o435-board-data: $*" 2>/dev/null > /dev/kmsg
-+	echo "arista-o435-board-data: $*" >&2
-+}
-+
-+[ -z "$FORCE" ] && [ -s "$FW/board-2.bin" ] && [ -s "$FW/board-2.bin.source" ] && exit 0
-+
-+le32() {
-+	# busybox ash does not expand "\\$(...)", so an inner printf builds the escapes
-+	printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $(($1 & 255)) $((($1 >> 8) & 255)) \
-+		$((($1 >> 16) & 255)) $((($1 >> 24) & 255)))"
-+}
-+
-+# padding to 4 bytes, with ath12k-bdencoder's padding byte
-+pad4() {
-+	local n=$(((4 - $1 % 4) % 4))
-+	[ $n -eq 0 ] || printf 'mmm' | head -c $n
-+}
-+
-+# one board-2.bin BOARD element: { 0, len, { 0 (NAME), len, name }, { 1 (DATA), len, data } }
-+board_ie() {
-+	local name="$1" file="$2" nlen dlen
-+	nlen=${#name}
-+	dlen=$(wc -c < "$file")
-+	le32 0
-+	le32 $((8 + nlen + (4 - nlen % 4) % 4 + 8 + dlen + (4 - dlen % 4) % 4))
-+	le32 0; le32 $nlen; printf %s "$name"; pad4 $nlen
-+	le32 1; le32 $dlen; cat "$file"; pad4 $dlen
-+}
-+
-+# the block device of the eMMC partition with GPT name $1
-+partdev() {
-+	local u
-+	for u in /sys/class/block/mmcblk0p*/uevent; do
-+		grep -qx "PARTNAME=$1" "$u" 2>/dev/null || continue
-+		echo "/dev/$(sed -n 's/^DEVNAME=//p' "$u")"
-+		return 0
-+	done
-+	return 1
-+}
-+
-+tmp=$(mktemp -d /tmp/arista-o435-bd.XXXXXX) || exit 1
-+trap 'rm -rf "$tmp"' EXIT
-+from=
-+for part in rootfs_1 rootfs; do
-+	dev=$(partdev $part) || continue
-+	unsquashfs -n -d "$tmp/$part" "$dev" "$SRC/bdwlan.b0007" "$SRC/bdwlan.b1006" > /dev/null 2>&1
-+	if [ -s "$tmp/$part/$SRC/bdwlan.b0007" ] && [ -s "$tmp/$part/$SRC/bdwlan.b1006" ]; then
-+		from=$part
-+		break
-+	fi
-+done
-+if [ -z "$from" ]; then
-+	log "no Arista board data on this unit's eMMC: the radios use ath12k-firmware-qcn9274's reference board data"
-+	exit 1
-+fi
-+
-+d="$tmp/$from/$SRC"
-+mkdir -p "$FW"
-+{
-+	printf 'QCA-ATH12K-BOARD'; printf '\000'; pad4 17
-+	board_ie "bus=pci,qmi-chip-id=0,qmi-board-id=255,variant=Arista-O-435-pcie0" "$d/bdwlan.b0007"
-+	board_ie "bus=pci,qmi-chip-id=0,qmi-board-id=255,variant=Arista-O-435-pcie1" "$d/bdwlan.b1006"
-+} > "$FW/board-2.bin.tmp" && mv "$FW/board-2.bin.tmp" "$FW/board-2.bin" || {
-+	rm -f "$FW/board-2.bin.tmp"
-+	log "could not write $FW/board-2.bin"
-+	exit 1
-+}
-+echo "Arista $from $SRC bdwlan.b0007 $(md5sum < "$d/bdwlan.b0007" | cut -c1-8) bdwlan.b1006 $(md5sum < "$d/bdwlan.b1006" | cut -c1-8)" \
-+	> "$FW/board-2.bin.source"
-+log "wrote $FW/board-2.bin: $(cat "$FW/board-2.bin.source")"
-+exit 0
 diff --git a/target/linux/qualcommbe/ipq53xx/config-default b/target/linux/qualcommbe/ipq53xx/config-default
 index 3292dcdef6..cb74b73697 100644
 --- a/target/linux/qualcommbe/ipq53xx/config-default

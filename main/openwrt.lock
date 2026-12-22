@@ -12,9 +12,10 @@ FEED_video=https://github.com/openwrt/video.git^aa12a26a06b151429b7f0dea4144e9eb
 # The radios' board files (ipq-wifi): qca-wireless at OpenWrt's commit, with
 # the board-file pull requests' commits on it (#176 C-360, merged since;
 # #175 C-260, #178 W-318, #179 W-118, #182 C-230), the C-200's (87c49861,
-# branch arista-c200) and the C-460's (02af3816 + 74175032, branch
-# arista-c460), combined locally. Each adds its own files, so the result
-# is QCA_COMMIT whoever builds it.
+# branch arista-c200), the C-460's (02af3816 + 74175032, branch
+# arista-c460) and the O-435's (bb03b94e, branch arista-o435), combined
+# locally. Each adds its own files, so the result is QCA_COMMIT whoever
+# builds it.
 QCA_URL=https://git.openwrt.org/project/firmware/qca-wireless.git
 QCA_BASE=5c5244c0b4fcd86738dfbf7a83d978b4ded574ef
 QCA_PR_URL=https://github.com/WiFiGUY512/firmware_qca-wireless.git
@@ -23,6 +24,6 @@ QCA_PICKS="584b567e48177d77bacfea4c5231166a11acf48f 90d2a1bf410895851028407f2b02
 	94ee56aa681d61796c2a8e4186f45b9de7c2f1a8 e6b6b90b71a29dfe8a2254a45ac5542c09a53c5a
 	446cb90d9b1d68ecb012cd88af85a47f712839ed 87c49861216258cf4ba6bc1ce53fcc8b98df342b
 	02af38165cc7658e9ba41c028052d0efa610760b 74175032f10499896e18a538fbb6f782398635ec
-	a563bd2c4262065f3437a1bc0dd24ee41463d1c5"
-QCA_COMMIT=da2783a5f806735bab337808dbf4857fc0c9671b
+	a563bd2c4262065f3437a1bc0dd24ee41463d1c5 bb03b94e05977e9241d63449dd23b8b5dc2dbc8c"
+QCA_COMMIT=6978f865414dff78807d5e085aa084eea1e1b2cd
 QCA_DATE=2026-10-19T00:00:00Z

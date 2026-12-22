@@ -30,7 +30,8 @@ less 0158-0161 (the pull request's own PPE and EDMA patches replace those):
 - 0010: the Realtek PHY driver's RTL8251B entry (net-next 8e5415da2354)
   matched on 0x001cc869 too, the ID both of the O-435's PHYs report.
 - 0011: the device: device tree, image, LEDs, network and MACs, radio
-  LEDs, calibration, board data, sysupgrade and the U-Boot environment.
+  LEDs, calibration, sysupgrade and the U-Boot environment.
+- 0012: the package with the radios' board file, `ipq-wifi-arista_o-435`.
 
 ## How it works
 
@@ -39,14 +40,15 @@ less 0158-0161 (the pull request's own PPE and EDMA patches replace those):
   tree limits it to 2.4 GHz. The card on pcie1 is dual-MAC: radio 0 is
   5 GHz, radio 1 is 6 GHz (its OTP is unset, so the device tree marks it
   `qcom,split-phy`). The calibration of each card comes from 0:ART.
-- **Board data.** The image carries none of Arista's files. At every boot
-  `/usr/libexec/arista-o435-board-data` (from preinit) checks for
-  `/lib/firmware/ath12k/QCN9274/hw2.0/board-2.bin` in the overlay; the
-  first time, it reads Arista's `bdwlan.b0007` and `bdwlan.b1006` from the
-  Arista system kept in slot 1 and writes them there, under the variants
-  the device tree names. `board-2.bin.source` next to it says which files
-  it took. Without them ath12k would take Qualcomm's reference board data.
-  Arista's per-country board data is not used yet.
+- **Board data.** In the image, as for the other models:
+  `ipq-wifi-arista_o-435` installs the two cards' board file, Arista
+  19.0.0's `bdwlan.b0007` and `bdwlan.b1006` under the variants the device
+  tree names, with linux-firmware's regdb
+  ([firmware_qca-wireless, branch arista-o435](https://github.com/WiFiGUY512/firmware_qca-wireless/tree/arista-o435)).
+  These are the entries the RAM tests ran. Build 278 copied the board data
+  from slot 1 at the first boot instead, without a regdb, and ath12k does
+  not start a QCN9274 without one: its radios do not come up. Use a later
+  build. Arista's per-country board data is not used yet.
 - **Ethernet.** lan1 and lan2, both in the LAN with DHCP. MACs from 0:ART
   (lan1 at 0x0, lan2 at 0x6).
 - **LEDs.** Power: orange while booting, in failsafe and during an
@@ -64,8 +66,8 @@ less 0158-0161 (the pull request's own PPE and EDMA patches replace those):
 ## Seen on a unit
 
 One unit, in RAM only so far (vendor U-Boot 2016.01-02766, the 19.x
-firmware's), 2026-12-07 to 12-22, on test images with these patches. The
-published build (278) itself has not been started on a unit yet:
+firmware's), 2026-12-07 to 12-22, on test images with these patches. No
+published build has been started on a unit yet:
 
 - both cards and all three bands up; the 2.4 GHz card registers 2.4 GHz
   only;
@@ -74,11 +76,7 @@ published build (278) itself has not been started on a unit yet:
 - all twelve LEDs light (the "red" ones are orange);
 - the reset button reads, active high, each press with its release.
 
-Not yet: an install to the eMMC, a boot from it, sysupgrade, the board
-data read from slot 1 on a unit (checked off the unit against a copy of
-Arista's 19.x system: the same bytes as the RAM tests used; 22.x's board
-files have the same size and layout but other contents, and no radio has
-been started with them here), the
+Not yet: an install to the eMMC, a boot from it, sysupgrade, the
 Bluetooth or GNSS radio (a second UART, not identified), the RTC
 (pcf85263) and the second I/O expander.
 
