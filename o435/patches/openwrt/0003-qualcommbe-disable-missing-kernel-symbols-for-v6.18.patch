@@ -1,0 +1,30 @@
+From 27e559b12b7c077c621e006479d4239062f4eb1f Mon Sep 17 00:00:00 2001
+From: Til Kaiser <mail@tk154.de>
+Date: Tue, 30 Jun 2026 12:29:57 +0200
+Subject: [PATCH 03/11] qualcommbe: disable missing kernel symbols for v6.18
+
+Disable missing kernel symbols that were prompted while
+building all kernel modules.
+
+Signed-off-by: Til Kaiser <mail@tk154.de>
+(cherry picked from commit 3864946ba72a632627bad351d0c5adec37130a31)
+---
+ target/linux/qualcommbe/config-6.18 | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/target/linux/qualcommbe/config-6.18 b/target/linux/qualcommbe/config-6.18
+index 0659c6ddc0..abb33f377d 100644
+--- a/target/linux/qualcommbe/config-6.18
++++ b/target/linux/qualcommbe/config-6.18
+@@ -131,6 +131,8 @@ CONFIG_DMA_OF=y
+ CONFIG_DMA_VIRTUAL_CHANNELS=y
+ CONFIG_DTC=y
+ CONFIG_DT_IDLE_STATES=y
++# CONFIG_EC_HUAWEI_GAOKUN is not set
++# CONFIG_EC_LENOVO_THINKPAD_T14S is not set
+ CONFIG_EDAC_SUPPORT=y
+ CONFIG_EXCLUSIVE_SYSTEM_RAM=y
+ CONFIG_FIXED_PHY=y
+-- 
+2.43.0
+

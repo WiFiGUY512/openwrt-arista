@@ -24,6 +24,7 @@ first boot.
 | [C-200](c200/README.md) | Qualcomm IPQ6010 | main | Working on one unit: both radios, Ethernet (943 Mbit/s out with 0075), LEDs, button, TPM, install and sysupgrade |
 | [W-318](w318/README.md) | Qualcomm IPQ6010 + QCN9072 | 25.12, main | Working: all radios, Bluetooth LE, the TPM, Ethernet, LEDs, button, USB, PoE power policy, install and sysupgrade |
 | [W-118](w118/README.md) | Qualcomm IPQ4019 + QCA9882 | main | Working: all radios, Bluetooth LE, Ethernet, LEDs, button, PoE out, install and sysupgrade; the scan radio's airscan not yet run |
+| [O-435](o435/README.md) | Qualcomm IPQ5332 + 2x QCN9224 | main (with IPQ5332 pull request #23161) | Working in RAM on one unit: all three bands, both Ethernet ports (seen at 1 Gb/s), LEDs, button. Not yet installed on a unit; Arista 22.x must be downgraded first |
 | [C-130](c130/README.md) | Qualcomm IPQ8068 + 2x QCA9994 + QCA9882 | main | Working on one unit: all three radios (4x4, 4x4, 2x2), the scan radio's airscan and dfs-look, Ethernet, LEDs, button, USB, PoE power policy, install and sysupgrade. The device is Tomasz Maciej Nowak's (not yet in OpenWrt) |
 
 ## Install
@@ -98,6 +99,7 @@ main/build-main.sh ipq807x     # the C-360, C-260, C-250 and C-230
 main/build-main.sh ipq60xx     # the W-318
 main/build-main.sh ipq40xx     # the W-118
 main/build-main.sh ipq806x DIR # the C-130 (kernel 6.18: an OpenWrt directory of its own)
+main/build-main.sh ipq53xx DIR # the O-435 (kernel 6.18, with IPQ5332 support: see o435/README.md)
 ```
 
 The same models on OpenWrt main, built from the devices' upstream pull

@@ -1,12 +1,15 @@
 #!/bin/bash
 # build-main.sh: build the Arista images on OpenWrt main from source.
 #
-#	main/build-main.sh <ipq807x|ipq60xx|ipq95xx|ipq40xx|o105|ipq806x|filogic> [OpenWrt directory]
+#	main/build-main.sh <ipq807x|ipq60xx|ipq95xx|ipq53xx|ipq40xx|o105|ipq806x|filogic> [OpenWrt directory]
 #
 # ipq807x builds the C-360, the C-260 and the C-230 (one multi-profile build:
 # one kernel, one module feed), ipq60xx the W-318 and the C-200 (the same way;
 # both target qualcommax), ipq95xx the C-460 (target qualcommbe: build it in a
-# directory of its own, its kernel is 6.18), ipq40xx the W-118 (target ipq40xx,
+# directory of its own, its kernel is 6.18), ipq53xx the O-435 (the same target:
+# it adds OpenWrt's IPQ5332 support, pull request 23161, and the O-435's own
+# patches in o435/patches/openwrt/, and leaves out 0158-0161, which that pull
+# request's PPE and EDMA patches replace), ipq40xx the W-118 (target ipq40xx,
 # subtarget generic), o105 the O-105 (the same target, a build of its own
 # until it joins the W-118's), ipq806x the C-130 (target ipq806x, subtarget generic; the
 # device is tmn505's mojo_c-130), and filogic the OpenWrt One (target mediatek, subtarget
@@ -39,11 +42,12 @@ case $SUB in
 ipq807x) TARGET=qualcommax PROFILE=ipq807x MODELS="c360 c260 c230 c250" DEVICES="arista_c-360 arista_c-260 arista_c-230 arista_c-250" ;;
 ipq60xx) TARGET=qualcommax PROFILE=ipq60xx MODELS="w318 c200" DEVICES="arista_w-318 arista_c-200" ;;
 ipq95xx) TARGET=qualcommbe PROFILE=ipq95xx MODELS="c460" DEVICES="arista_c-460" ;;
+ipq53xx) TARGET=qualcommbe PROFILE=ipq53xx MODELS="o435" DEVICES="arista_o-435" ;;
 ipq40xx) TARGET=ipq40xx PROFILE=generic MODELS="w118" DEVICES="arista_w-118" ;;
 o105) TARGET=ipq40xx PROFILE=generic MODELS="o105" DEVICES="arista_o-105" ;;
 ipq806x) TARGET=ipq806x PROFILE=generic MODELS="c130" DEVICES="mojo_c-130" ;;
 filogic) TARGET=mediatek PROFILE=filogic MODELS="one" DEVICES="openwrt_one" ;;
-*) echo "no subtarget $SUB (ipq807x, ipq60xx, ipq95xx, ipq40xx, o105, ipq806x or filogic)" >&2; exit 2 ;;
+*) echo "no subtarget $SUB (ipq807x, ipq60xx, ipq95xx, ipq53xx, ipq40xx, o105, ipq806x or filogic)" >&2; exit 2 ;;
 esac
 W=$(realpath -m "${2:-$HERE/build/main/openwrt}")
 VERSION=$(git -C "$HERE" describe --tags --always --dirty 2>/dev/null || echo unversioned)
@@ -131,8 +135,13 @@ if [ "$(git rev-parse HEAD)" != "$OPENWRT_COMMIT" ]; then
 fi
 say "OpenWrt $(git log -1 --format='%h %cd %s' --date=short)"
 
-# 2. the devices' pull requests and the local patches
-apply_patches . "$W/.main-patches/openwrt" "$MAIN"/patches/openwrt/*.patch
+# 2. the devices' pull requests and the local patches; for the O-435, main's
+# less 0158-0161 and then its own (o435/patches/openwrt/)
+PATCHES=("$MAIN"/patches/openwrt/*.patch)
+if [ $SUB = ipq53xx ]; then
+	PATCHES=($(printf '%s\n' "${PATCHES[@]}" | grep -vE '/01(58|59|60|61)-') "$HERE"/o435/patches/openwrt/*.patch)
+fi
+apply_patches . "$W/.main-patches/openwrt" "${PATCHES[@]}"
 
 # 3. the board files: qca-wireless with the board-file pull requests on it,
 # committed with a fixed committer and date, so the commit is QCA_COMMIT

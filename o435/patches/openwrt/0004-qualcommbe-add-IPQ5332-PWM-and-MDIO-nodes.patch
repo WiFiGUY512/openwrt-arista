@@ -1,0 +1,102 @@
+From 1cc22fd09915d9c252b73957a9a1000b15f38c0c Mon Sep 17 00:00:00 2001
+From: Til Kaiser <mail@tk154.de>
+Date: Sat, 25 Apr 2026 15:56:10 +0200
+Subject: [PATCH 04/11] qualcommbe: add IPQ5332 PWM and MDIO nodes
+
+Add the missing IPQ5332 DTS nodes for the PWM block used by
+front-panel LEDs and for the MDIO bus used by external Ethernet PHYs.
+
+Signed-off-by: Til Kaiser <mail@tk154.de>
+(cherry picked from commit 3c6ca151522a0c8f0c6c7ad8641faa925f9b6e4d)
+---
+ ...-arm64-dts-qcom-ipq5332-add-pwm-node.patch | 37 +++++++++++++++++++
+ ...ts-qcom-ipq5332-add-mdio-device-tree.patch | 33 +++++++++++++++++
+ 2 files changed, 70 insertions(+)
+ create mode 100644 target/linux/qualcommbe/patches-6.18/0362-arm64-dts-qcom-ipq5332-add-pwm-node.patch
+ create mode 100644 target/linux/qualcommbe/patches-6.18/0363-arm64-dts-qcom-ipq5332-add-mdio-device-tree.patch
+
+diff --git a/target/linux/qualcommbe/patches-6.18/0362-arm64-dts-qcom-ipq5332-add-pwm-node.patch b/target/linux/qualcommbe/patches-6.18/0362-arm64-dts-qcom-ipq5332-add-pwm-node.patch
+new file mode 100644
+index 0000000000..ece2f699a4
+--- /dev/null
++++ b/target/linux/qualcommbe/patches-6.18/0362-arm64-dts-qcom-ipq5332-add-pwm-node.patch
+@@ -0,0 +1,37 @@
++From a43d7039960044fb1481c6df49fe0adb6da054b6 Mon Sep 17 00:00:00 2001
++From: George Moussalem <george.moussalem@outlook.com>
++Subject: arm64: dts: qcom: ipq5332: add pwm node
++Date: Mon, 06 Apr 2026 22:24:42 +0200
++
++Describe the PWM block on IPQ5332.
++
++Although PWM is in the TCSR area, make pwm its own node as simple-mfd
++has been removed from the bindings and as such hardware components
++should have its own node.
++
++Reviewed-by: Dmitry Baryshkov <dmitry.baryshkov@oss.qualcomm.com>
++Reviewed-by: Konrad Dybcio <konrad.dybcio@oss.qualcomm.com>
++Signed-off-by: George Moussalem <george.moussalem@outlook.com>
++---
++ arch/arm64/boot/dts/qcom/ipq5332.dtsi | 10 ++++++++++
++ 1 file changed, 10 insertions(+)
++
++--- a/arch/arm64/boot/dts/qcom/ipq5332.dtsi
+++++ b/arch/arm64/boot/dts/qcom/ipq5332.dtsi
++@@ -334,6 +334,16 @@
++ 			reg = <0x01937000 0x21000>;
++ 		};
++ 
+++		pwm: pwm@1941010 {
+++			compatible = "qcom,ipq5332-pwm", "qcom,ipq6018-pwm";
+++			reg = <0x01941010 0x20>;
+++			clocks = <&gcc GCC_ADSS_PWM_CLK>;
+++			assigned-clocks = <&gcc GCC_ADSS_PWM_CLK>;
+++			assigned-clock-rates = <100000000>;
+++			#pwm-cells = <3>;
+++			status = "disabled";
+++		};
+++
++ 		sdhc: mmc@7804000 {
++ 			compatible = "qcom,ipq5332-sdhci", "qcom,sdhci-msm-v5";
++ 			reg = <0x07804000 0x1000>, <0x07805000 0x1000>;
+diff --git a/target/linux/qualcommbe/patches-6.18/0363-arm64-dts-qcom-ipq5332-add-mdio-device-tree.patch b/target/linux/qualcommbe/patches-6.18/0363-arm64-dts-qcom-ipq5332-add-mdio-device-tree.patch
+new file mode 100644
+index 0000000000..b419fdc3c1
+--- /dev/null
++++ b/target/linux/qualcommbe/patches-6.18/0363-arm64-dts-qcom-ipq5332-add-mdio-device-tree.patch
+@@ -0,0 +1,33 @@
++From 1e17eecefb7477e4cd7a3a9887323a3d649db174 Mon Sep 17 00:00:00 2001
++From: Luo Jie <quic_luoj@quicinc.com>
++Subject: arm64: dts: qcom: ipq5332: Add MDIO device tree
++Date: Wed, 10 Jan 2024 19:20:56 +0800
++
++Add the MDIO device tree of ipq5332.
++
++Signed-off-by: Luo Jie <quic_luoj@quicinc.com>
++[Til Kaiser: drop board-specific pinctrl properties from the generic mdio node]
++Signed-off-by: Til Kaiser <mail@tk154.de>
++---
++ arch/arm64/boot/dts/qcom/ipq5332.dtsi | 10 ++++++++++
++ 1 file changed, 10 insertions(+)
++
++--- a/arch/arm64/boot/dts/qcom/ipq5332.dtsi
+++++ b/arch/arm64/boot/dts/qcom/ipq5332.dtsi
++@@ -803,6 +803,16 @@
++ 				ranges;
++ 			};
++ 		};
+++
+++		mdio: mdio@90000 {
+++			compatible = "qcom,ipq4019-mdio";
+++			reg = <0x90000 0x64>;
+++			#address-cells = <1>;
+++			#size-cells = <0>;
+++			clocks = <&gcc GCC_MDIO_AHB_CLK>;
+++			clock-names = "gcc_mdio_ahb_clk";
+++			status = "disabled";
+++		};
++ 	};
++ 
++ 	thermal-zones {
+-- 
+2.43.0
+

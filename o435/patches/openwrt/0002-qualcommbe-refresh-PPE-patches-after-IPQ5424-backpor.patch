@@ -1,0 +1,384 @@
+From e12e0a3c3b05ad38d3231f22fe16401942b752d3 Mon Sep 17 00:00:00 2001
+From: Til Kaiser <mail@tk154.de>
+Date: Thu, 22 Oct 2026 21:58:33 +0200
+Subject: [PATCH 02/11] qualcommbe: refresh PPE patches after IPQ5424 backport
+
+Refresh the qualcommbe PPE patches to account for the IPQ5424
+backport changing their context.
+
+Signed-off-by: Til Kaiser <mail@tk154.de>
+(cherry picked from commit 816aee3c3c99fa456999df17273e84c67f046af1)
+---
+ ...et-qualcomm-Add-PPE-scheduler-config.patch |  8 ++--
+ ...lcomm-Add-phylink-support-for-PPE-MA.patch | 20 ++++-----
+ ...lcomm-Add-PPE-port-MAC-MIB-statistic.patch |  4 +-
+ ...lcomm-Add-PPE-port-MAC-address-and-E.patch |  4 +-
+ ...lcomm-Add-EDMA-support-for-QCOM-IPQ9.patch |  6 +--
+ ...t-qualcomm-Update-IPQ9574-PPE-driver.patch | 42 +++++++++----------
+ 6 files changed, 42 insertions(+), 42 deletions(-)
+
+diff --git a/target/linux/qualcommbe/patches-6.18/0326-net-ethernet-qualcomm-Add-PPE-scheduler-config.patch b/target/linux/qualcommbe/patches-6.18/0326-net-ethernet-qualcomm-Add-PPE-scheduler-config.patch
+index e8ae1c5442..2681409753 100644
+--- a/target/linux/qualcommbe/patches-6.18/0326-net-ethernet-qualcomm-Add-PPE-scheduler-config.patch
++++ b/target/linux/qualcommbe/patches-6.18/0326-net-ethernet-qualcomm-Add-PPE-scheduler-config.patch
+@@ -23,7 +23,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+ 
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe_config.c
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_config.c
+-@@ -889,6 +889,51 @@ static int ppe_scheduler_l0_queue_map_se
++@@ -1227,6 +1227,51 @@ static int ppe_scheduler_l0_queue_map_se
+  				  val);
+  }
+  
+@@ -75,7 +75,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  /* Set the PPE flow level scheduler configuration. */
+  static int ppe_scheduler_l1_queue_map_set(struct ppe_device *ppe_dev,
+  					  int node_id, int port,
+-@@ -941,6 +986,50 @@ static int ppe_scheduler_l1_queue_map_se
++@@ -1279,6 +1324,50 @@ static int ppe_scheduler_l1_queue_map_se
+  	return regmap_update_bits(ppe_dev->regmap, reg, PPE_L1_COMP_CFG_TBL_NODE_METER_LEN, val);
+  }
+  
+@@ -126,7 +126,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  /**
+   * ppe_queue_scheduler_set - Configure scheduler for PPE hardware queue
+   * @ppe_dev: PPE device
+-@@ -967,6 +1056,58 @@ int ppe_queue_scheduler_set(struct ppe_d
++@@ -1305,6 +1394,58 @@ int ppe_queue_scheduler_set(struct ppe_d
+  }
+  
+  /**
+@@ -187,7 +187,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+   * @queue_dst: PPE queue destination configuration
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe_config.h
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_config.h
+-@@ -291,6 +291,11 @@ int ppe_hw_config(struct ppe_device *ppe
++@@ -295,6 +295,11 @@ int ppe_hw_config(struct ppe_device *ppe
+  int ppe_queue_scheduler_set(struct ppe_device *ppe_dev,
+  			    int node_id, bool flow_level, int port,
+  			    struct ppe_scheduler_cfg scheduler_cfg);
+diff --git a/target/linux/qualcommbe/patches-6.18/0327-net-ethernet-qualcomm-Add-phylink-support-for-PPE-MA.patch b/target/linux/qualcommbe/patches-6.18/0327-net-ethernet-qualcomm-Add-phylink-support-for-PPE-MA.patch
+index 28ca0937ec..682a691e89 100644
+--- a/target/linux/qualcommbe/patches-6.18/0327-net-ethernet-qualcomm-Add-phylink-support-for-PPE-MA.patch
++++ b/target/linux/qualcommbe/patches-6.18/0327-net-ethernet-qualcomm-Add-phylink-support-for-PPE-MA.patch
+@@ -51,9 +51,9 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  #include "ppe_debugfs.h"
+ +#include "ppe_port.h"
+  
+- #define PPE_PORT_MAX		8
+- #define PPE_CLK_RATE		353000000
+-@@ -205,6 +206,11 @@ static int qcom_ppe_probe(struct platfor
++ #define IPQ9574_PPE_CLK_RATE	353000000
++ #define IPQ5424_PPE_CLK_RATE	375000000
++@@ -292,6 +293,11 @@ static int qcom_ppe_probe(struct platfor
+  	if (ret)
+  		return dev_err_probe(dev, ret, "PPE HW config failed\n");
+  
+@@ -65,7 +65,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  	ppe_debugfs_setup(ppe_dev);
+  	platform_set_drvdata(pdev, ppe_dev);
+  
+-@@ -217,6 +223,9 @@ static void qcom_ppe_remove(struct platf
++@@ -304,6 +310,9 @@ static void qcom_ppe_remove(struct platf
+  
+  	ppe_dev = platform_get_drvdata(pdev);
+  	ppe_debugfs_teardown(ppe_dev);
+@@ -74,10 +74,10 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+ +	platform_set_drvdata(pdev, NULL);
+  }
+  
+- static const struct of_device_id qcom_ppe_of_match[] = {
++ static const struct ppe_of_data ipq9574_data = {
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe.h
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe.h
+-@@ -20,6 +20,7 @@ struct dentry;
++@@ -34,6 +34,7 @@ enum ppe_type {
+   * @clk_rate: PPE clock rate.
+   * @num_ports: Number of PPE ports.
+   * @debugfs_root: Debugfs root entry.
+@@ -85,7 +85,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+   * @num_icc_paths: Number of interconnect paths.
+   * @icc_paths: Interconnect path array.
+   *
+-@@ -33,6 +34,7 @@ struct ppe_device {
++@@ -48,6 +49,7 @@ struct ppe_device {
+  	unsigned long clk_rate;
+  	unsigned int num_ports;
+  	struct dentry *debugfs_root;
+@@ -923,8 +923,8 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  /* PPE scheduler configurations for buffer manager block. */
+  #define PPE_BM_SCH_CTRL_ADDR			0xb000
+  #define PPE_BM_SCH_CTRL_INC			4
+-@@ -26,6 +37,9 @@
+- #define PPE_DROP_STAT_TBL_ENTRIES		30
++@@ -34,6 +45,9 @@
++ 					  PPE_DROP_STAT_TBL_IPQ9574_ENTRIES)
+  #define PPE_DROP_STAT_TBL_INC			0x10
+  
+ +#define PPE_EPE_DBG_IN_CNT_ADDR			0x26054
+@@ -933,7 +933,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  /* Egress VLAN counters. */
+  #define PPE_EG_VSI_COUNTER_TBL_ADDR		0x41000
+  #define PPE_EG_VSI_COUNTER_TBL_ENTRIES		64
+-@@ -554,6 +568,118 @@
++@@ -607,6 +621,118 @@
+  #define PPE_ENQ_OPR_TBL_INC			0x10
+  #define PPE_ENQ_OPR_TBL_ENQ_DISABLE		BIT(0)
+  
+diff --git a/target/linux/qualcommbe/patches-6.18/0328-net-ethernet-qualcomm-Add-PPE-port-MAC-MIB-statistic.patch b/target/linux/qualcommbe/patches-6.18/0328-net-ethernet-qualcomm-Add-PPE-port-MAC-MIB-statistic.patch
+index 56c9bbe55b..96b711b3a6 100644
+--- a/target/linux/qualcommbe/patches-6.18/0328-net-ethernet-qualcomm-Add-PPE-port-MAC-MIB-statistic.patch
++++ b/target/linux/qualcommbe/patches-6.18/0328-net-ethernet-qualcomm-Add-PPE-port-MAC-MIB-statistic.patch
+@@ -568,7 +568,7 @@ Signed-off-by: Lei Wei <quic_leiwei@quicinc.com>
+  #endif
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe_regs.h
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_regs.h
+-@@ -618,6 +618,48 @@
++@@ -671,6 +671,48 @@
+  #define GMAC_MIB_CTRL_MASK			\
+  	(GMAC_MIB_RD_CLR | GMAC_MIB_RST | GMAC_MIB_EN)
+  
+@@ -617,7 +617,7 @@ Signed-off-by: Lei Wei <quic_leiwei@quicinc.com>
+  /* XGMAC TX configuration register */
+  #define XGMAC_TX_CONFIG_ADDR			0x0
+  #define XGMAC_SPEED_M				GENMASK(31, 29)
+-@@ -680,6 +722,55 @@
++@@ -733,6 +775,55 @@
+  #define XGMAC_MCF				BIT(3)
+  #define XGMAC_CNTRST				BIT(0)
+  
+diff --git a/target/linux/qualcommbe/patches-6.18/0329-net-ethernet-qualcomm-Add-PPE-port-MAC-address-and-E.patch b/target/linux/qualcommbe/patches-6.18/0329-net-ethernet-qualcomm-Add-PPE-port-MAC-address-and-E.patch
+index dac174f8b7..a7e0f8ef28 100644
+--- a/target/linux/qualcommbe/patches-6.18/0329-net-ethernet-qualcomm-Add-PPE-port-MAC-address-and-E.patch
++++ b/target/linux/qualcommbe/patches-6.18/0329-net-ethernet-qualcomm-Add-PPE-port-MAC-address-and-E.patch
+@@ -137,7 +137,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  /* PPE scheduler configurations for buffer manager block. */
+  #define PPE_BM_SCH_CTRL_ADDR			0xb000
+  #define PPE_BM_SCH_CTRL_INC			4
+-@@ -592,6 +602,17 @@
++@@ -645,6 +655,17 @@
+  #define GMAC_SPEED_100				1
+  #define GMAC_SPEED_1000				2
+  
+@@ -155,7 +155,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  /* GMAC control register */
+  #define GMAC_CTRL_ADDR				0x18
+  #define GMAC_TX_THD_M				GENMASK(27, 24)
+-@@ -717,6 +738,14 @@
++@@ -770,6 +791,14 @@
+  #define XGMAC_RX_FLOW_CTRL_ADDR			0x90
+  #define XGMAC_RXFCEN				BIT(0)
+  
+diff --git a/target/linux/qualcommbe/patches-6.18/0331-net-ethernet-qualcomm-Add-EDMA-support-for-QCOM-IPQ9.patch b/target/linux/qualcommbe/patches-6.18/0331-net-ethernet-qualcomm-Add-EDMA-support-for-QCOM-IPQ9.patch
+index d14e41f4b2..eb1e43465f 100644
+--- a/target/linux/qualcommbe/patches-6.18/0331-net-ethernet-qualcomm-Add-EDMA-support-for-QCOM-IPQ9.patch
++++ b/target/linux/qualcommbe/patches-6.18/0331-net-ethernet-qualcomm-Add-EDMA-support-for-QCOM-IPQ9.patch
+@@ -646,7 +646,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  #include "ppe.h"
+  #include "ppe_config.h"
+  #include "ppe_debugfs.h"
+-@@ -206,10 +207,16 @@ static int qcom_ppe_probe(struct platfor
++@@ -293,10 +294,16 @@ static int qcom_ppe_probe(struct platfor
+  	if (ret)
+  		return dev_err_probe(dev, ret, "PPE HW config failed\n");
+  
+@@ -664,7 +664,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  
+  	ppe_debugfs_setup(ppe_dev);
+  	platform_set_drvdata(pdev, ppe_dev);
+-@@ -224,6 +231,7 @@ static void qcom_ppe_remove(struct platf
++@@ -311,6 +318,7 @@ static void qcom_ppe_remove(struct platf
+  	ppe_dev = platform_get_drvdata(pdev);
+  	ppe_debugfs_teardown(ppe_dev);
+  	ppe_port_mac_deinit(ppe_dev);
+@@ -674,7 +674,7 @@ Signed-off-by: Alexandru Gagniuc <mr.nuke.me@gmail.com>
+  }
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe_regs.h
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_regs.h
+-@@ -800,6 +800,259 @@
++@@ -853,6 +853,259 @@
+  #define XGMAC_RXDISCARD_GB_ADDR			0x9AC
+  #define XGMAC_RXDISCARDBYTE_GB_ADDR		0x9B4
+  
+diff --git a/target/linux/qualcommbe/patches-6.18/0342-net-qualcomm-Update-IPQ9574-PPE-driver.patch b/target/linux/qualcommbe/patches-6.18/0342-net-qualcomm-Update-IPQ9574-PPE-driver.patch
+index f4b1639b09..195e20c6fc 100644
+--- a/target/linux/qualcommbe/patches-6.18/0342-net-qualcomm-Update-IPQ9574-PPE-driver.patch
++++ b/target/linux/qualcommbe/patches-6.18/0342-net-qualcomm-Update-IPQ9574-PPE-driver.patch
+@@ -1525,7 +1525,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+   * @avail_pkt: Number of available packets to process
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe.c
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe.c
+-@@ -229,11 +229,9 @@ static void qcom_ppe_remove(struct platf
++@@ -316,11 +316,9 @@ static void qcom_ppe_remove(struct platf
+  	struct ppe_device *ppe_dev;
+  
+  	ppe_dev = platform_get_drvdata(pdev);
+@@ -1537,7 +1537,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+ -	platform_set_drvdata(pdev, NULL);
+  }
+  
+- static const struct of_device_id qcom_ppe_of_match[] = {
++ static const struct ppe_of_data ipq9574_data = {
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe.h
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe.h
+ @@ -13,6 +13,8 @@ struct device;
+@@ -1547,8 +1547,8 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+ +struct ppe_ports;
+ +
+  /**
+-  * struct ppe_device - PPE device private data.
+-  * @dev: PPE device structure.
++  * enum ppe_type - PPE device type.
++  * @IPQ9574_PPE: PPE device of IPQ9574.
+ --- /dev/null
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_api.c
+ @@ -0,0 +1,113 @@
+@@ -1713,7 +1713,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+ +#endif
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe_config.c
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_config.c
+-@@ -889,7 +889,7 @@ static int ppe_scheduler_l0_queue_map_se
++@@ -1227,7 +1227,7 @@ static int ppe_scheduler_l0_queue_map_se
+  				  val);
+  }
+  
+@@ -1722,7 +1722,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  static int ppe_scheduler_l0_queue_map_get(struct ppe_device *ppe_dev,
+  					  int node_id, int *port,
+  					  struct ppe_scheduler_cfg *scheduler_cfg)
+-@@ -986,7 +986,7 @@ static int ppe_scheduler_l1_queue_map_se
++@@ -1324,7 +1324,7 @@ static int ppe_scheduler_l1_queue_map_se
+  	return regmap_update_bits(ppe_dev->regmap, reg, PPE_L1_COMP_CFG_TBL_NODE_METER_LEN, val);
+  }
+  
+@@ -1731,7 +1731,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  static int ppe_scheduler_l1_queue_map_get(struct ppe_device *ppe_dev,
+  					  int node_id, int *port,
+  					  struct ppe_scheduler_cfg *scheduler_cfg)
+-@@ -1056,58 +1056,6 @@ int ppe_queue_scheduler_set(struct ppe_d
++@@ -1394,58 +1394,6 @@ int ppe_queue_scheduler_set(struct ppe_d
+  }
+  
+  /**
+@@ -1790,7 +1790,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+   * ppe_queue_ucast_base_set - Set PPE unicast queue base ID and profile ID
+   * @ppe_dev: PPE device
+   * @queue_dst: PPE queue destination configuration
+-@@ -1520,6 +1468,31 @@ int ppe_ring_queue_map_set(struct ppe_de
++@@ -1881,6 +1829,31 @@ int ppe_ring_queue_map_set(struct ppe_de
+  				 ARRAY_SIZE(queue_bitmap_val));
+  }
+  
+@@ -1824,7 +1824,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  {
+ --- a/drivers/net/ethernet/qualcomm/ppe/ppe_config.h
+ +++ b/drivers/net/ethernet/qualcomm/ppe/ppe_config.h
+-@@ -294,8 +294,6 @@ int ppe_queue_scheduler_set(struct ppe_d
++@@ -298,8 +298,6 @@ int ppe_queue_scheduler_set(struct ppe_d
+  int ppe_queue_scheduler_get(struct ppe_device *ppe_dev,
+  			    int node_id, bool flow_level, int *port,
+  			    struct ppe_scheduler_cfg *scheduler_cfg);
+@@ -3022,8 +3022,8 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  /* PPE scheduler configurations for buffer manager block. */
+  #define PPE_BM_SCH_CTRL_ADDR			0xb000
+  #define PPE_BM_SCH_CTRL_INC			4
+-@@ -47,9 +37,6 @@
+- #define PPE_DROP_STAT_TBL_ENTRIES		30
++@@ -55,9 +45,6 @@
++ 					  PPE_DROP_STAT_TBL_IPQ9574_ENTRIES)
+  #define PPE_DROP_STAT_TBL_INC			0x10
+  
+ -#define PPE_EPE_DBG_IN_CNT_ADDR			0x26054
+@@ -3032,7 +3032,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  /* Egress VLAN counters. */
+  #define PPE_EG_VSI_COUNTER_TBL_ADDR		0x41000
+  #define PPE_EG_VSI_COUNTER_TBL_ENTRIES		64
+-@@ -578,6 +565,41 @@
++@@ -631,6 +618,41 @@
+  #define PPE_ENQ_OPR_TBL_INC			0x10
+  #define PPE_ENQ_OPR_TBL_ENQ_DISABLE		BIT(0)
+  
+@@ -3074,7 +3074,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  /* PPE GMAC and XGMAC register base address */
+  #define PPE_PORT_GMAC_ADDR(x)			(0x001000 + ((x) - 1) * 0x200)
+  #define PPE_PORT_XGMAC_ADDR(x)			(0x500000 + ((x) - 1) * 0x4000)
+-@@ -614,7 +636,7 @@
++@@ -667,7 +689,7 @@
+  #define GMAC_ADDR_BYTE3				GENMASK(7, 0)
+  
+  /* GMAC control register */
+@@ -3083,7 +3083,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define GMAC_TX_THD_M				GENMASK(27, 24)
+  #define GMAC_MAXFRAME_SIZE_M			GENMASK(21, 8)
+  #define GMAC_CRS_SEL				BIT(6)
+-@@ -623,7 +645,7 @@
++@@ -676,7 +698,7 @@
+  	(GMAC_TX_THD_M | GMAC_MAXFRAME_SIZE_M | GMAC_CRS_SEL)
+  
+  /* GMAC debug control register */
+@@ -3092,7 +3092,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define GMAC_HIGH_IPG_M				GENMASK(15, 8)
+  
+  /* GMAC jumbo size register */
+-@@ -778,7 +800,7 @@
++@@ -831,7 +853,7 @@
+  #define XGMAC_RXBROAD_G_ADDR			0x918
+  #define XGMAC_RXMULTI_G_ADDR			0x920
+  #define XGMAC_RXCRC_ERR_ADDR			0x928
+@@ -3101,7 +3101,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define XGMAC_RXJABBER_ERR_ADDR			0x934
+  #define XGMAC_RXUNDERSIZE_G_ADDR		0x938
+  #define XGMAC_RXOVERSIZE_G_ADDR			0x93C
+-@@ -892,7 +914,7 @@
++@@ -945,7 +967,7 @@
+  #define EDMA_REG_TX_MOD_TIMER(n)	(0x99008 + (0x1000 * (n)))
+  #define EDMA_REG_TX_INT_CTRL(n)		(0x9900c + (0x1000 * (n)))
+  
+@@ -3110,7 +3110,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define EDMA_RX_RING_ID_QUEUE0_MASK	GENMASK(7, 0)
+  #define EDMA_RX_RING_ID_QUEUE1_MASK	GENMASK(15, 8)
+  #define EDMA_RX_RING_ID_QUEUE2_MASK	GENMASK(23, 16)
+-@@ -920,7 +942,7 @@
++@@ -973,7 +995,7 @@
+  /* Rx Descriptor ring pre-header base address mask */
+  #define EDMA_RXDESC_PREHEADER_BA_MASK		0xffffffff
+  
+@@ -3119,7 +3119,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define EDMA_TXDESC_PROD_IDX_MASK		0xffff
+  
+  /* Tx descriptor consumer ring index mask */
+-@@ -935,7 +957,7 @@
++@@ -988,7 +1010,7 @@
+  #define EDMA_TXDESC_CTRL_TXEN_MASK		BIT(0)
+  #define EDMA_TXDESC_CTRL_FC_GRP_ID_MASK		GENMASK(3, 1)
+  
+@@ -3128,7 +3128,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define EDMA_TXCMPL_PROD_IDX_MASK		0xffff
+  
+  /* Tx completion ring urgent threshold mask */
+-@@ -946,7 +968,7 @@
++@@ -999,7 +1021,7 @@
+  #define EDMA_TX_MOD_TIMER_INIT_MASK		0xffff
+  #define EDMA_TX_MOD_TIMER_INIT_SHIFT		0
+  
+@@ -3137,7 +3137,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define EDMA_RXFILL_PROD_IDX_MASK		0xffff
+  
+  /* Rx fill ring consumer index mask */
+-@@ -964,10 +986,10 @@
++@@ -1017,10 +1039,10 @@
+  /* Rx fill ring enable bit */
+  #define EDMA_RXFILL_RING_EN			0x1
+  
+@@ -3150,7 +3150,7 @@ Signed-off-by: Balsam CHIHI <balsam.chihi@moment.tech>
+  #define EDMA_RXDESC_CONS_IDX_MASK		0xffff
+  
+  /* Rx descriptor ring size masks */
+-@@ -1005,23 +1027,23 @@
++@@ -1058,23 +1080,23 @@
+  /* EDMA Ring mask */
+  #define EDMA_RING_DMA_MASK			0xffffffff
+  
+-- 
+2.43.0
+

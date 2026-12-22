@@ -13,6 +13,10 @@ main/build-main.sh ipq95xx DIR # the C-460 (target qualcommbe, kernel 6.18: give
                                # an OpenWrt directory of its own); bring-up, RAM boot only
 main/build-main.sh ipq806x DIR # the C-130 (target ipq806x, kernel 6.18: a directory of
                                # its own too)
+main/build-main.sh ipq53xx DIR # the O-435 (target qualcommbe, kernel 6.18, the C-460's
+                               # directory can serve): main's patches less 0158-0161,
+                               # then o435/patches/openwrt/ (IPQ5332 support from
+                               # openwrt/openwrt#23161, and the device)
 ```
 
 The C-130's device is not this port's: it is Tomasz Maciej Nowak's

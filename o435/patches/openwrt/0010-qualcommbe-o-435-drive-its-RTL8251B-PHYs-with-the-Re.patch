@@ -1,0 +1,102 @@
+From 5e4450d74d329519051c37e6bd90487b3c27e548 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Tue, 22 Dec 2026 01:18:01 -0600
+Subject: [PATCH 10/11] qualcommbe: o-435: drive its RTL8251B PHYs with the
+ Realtek driver
+
+Both Ethernet PHYs of the Arista O-435 report the ID 0x001cc869 in
+MMD 1, 3, 7 and 31. No entry of the Realtek driver matches it, so they
+bind to the generic Clause 45 driver: the links come up at 1 Gbit/s
+with the speed read back as 100.
+
+Add the Clause 45 RTL8251B entry of net-next 8e5415da2354 ("net: phy:
+realtek: add support for the RTL8251B 5Gbps PHY", which matches
+0x001cc86a), and match it on 0x001cc869 too. A kernel patch of the
+target, so only the O-435's build has it.
+
+Tested on the O-435 in RAM image 16 (2026-12-19): both PHYs bind to the
+entry and lan1/lan2 link at 1000 Mbit/s with the right speed. 2.5 and
+5 Gbit/s are not tested (the switch has 1G ports only).
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ ...k-RTL8251B-entry-also-for-0x001cc869.patch | 67 +++++++++++++++++++
+ 1 file changed, 67 insertions(+)
+ create mode 100644 target/linux/qualcommbe/patches-6.18/0900-net-phy-realtek-RTL8251B-entry-also-for-0x001cc869.patch
+
+diff --git a/target/linux/qualcommbe/patches-6.18/0900-net-phy-realtek-RTL8251B-entry-also-for-0x001cc869.patch b/target/linux/qualcommbe/patches-6.18/0900-net-phy-realtek-RTL8251B-entry-also-for-0x001cc869.patch
+new file mode 100644
+index 0000000000..cd39524261
+--- /dev/null
++++ b/target/linux/qualcommbe/patches-6.18/0900-net-phy-realtek-RTL8251B-entry-also-for-0x001cc869.patch
+@@ -0,0 +1,67 @@
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Subject: [PATCH] net: phy: realtek: RTL8251B entry, also for 0x001cc869
++
++Both Ethernet PHYs of the Arista O-435 report 0x001cc869 in MMD 1, 3, 7
++and 31, which no entry matches, so they bind to the generic Clause 45
++driver (links at 1 Gbit/s, the speed read back as 100).
++
++Add the Clause 45 RTL8251B entry of net-next 8e5415da2354 ("net: phy:
++realtek: add support for the RTL8251B 5Gbps PHY"), matched on its
++0x001cc86a and on 0x001cc869.
++
++---
++--- a/drivers/net/phy/realtek/realtek_main.c
+++++ b/drivers/net/phy/realtek/realtek_main.c
++@@ -228,6 +228,8 @@
++ #define RTL_8221B_VB_CG				0x001cc849
++ #define RTL_8221B_VM_CG				0x001cc84a
++ #define RTL_8251B				0x001cc862
+++#define RTL_8251B_MP				0x001cc86a
+++#define RTL_8251B_O435				0x001cc869
++ #define RTL_8261C				0x001cc890
++ #define RTL_8261C_CG				0x001cc898
++ #define RTL_8261CE_CG				0x001cc899
++@@ -2922,6 +2924,27 @@ static int rtl8251b_c45_match_phy_device
++ 	return rtlgen_is_c45_match(phydev, RTL_8251B, true);
++ }
++ 
+++/* net-next 8e5415da2354's RTL8251B entry (0x001cc86a), also matched on
+++ * 0x001cc869, which the Arista O-435's PHYs report
+++ */
+++static int rtl8251b_mp_c45_match_phy_device(struct phy_device *phydev,
+++					    const struct phy_driver *phydrv)
+++{
+++	return rtlgen_is_c45_match(phydev, RTL_8251B_MP, true) ||
+++	       rtlgen_is_c45_match(phydev, RTL_8251B_O435, true);
+++}
+++
+++static int rtl8251b_mp_c45_probe(struct phy_device *phydev)
+++{
+++	/* The PHY reports Clause 22 registers in devices-in-package, but the
+++	 * MDIO bus may only support Clause 45. Clear the bit so that phylib
+++	 * restarts autonegotiation through MMD 7.
+++	 */
+++	phydev->c45_ids.devices_in_package &= ~MDIO_DEVS_C22PRESENT;
+++
+++	return 0;
+++}
+++
++ static int rtl8251l_match_phy_device(struct phy_device *phydev,
++ 				     const struct phy_driver *phydrv)
++ {
++@@ -4046,6 +4069,15 @@ static struct phy_driver realtek_drvs[]
++ 		.read_page	= rtl821x_read_page,
++ 		.write_page	= rtl821x_write_page,
++ 	}, {
+++		.match_phy_device = rtl8251b_mp_c45_match_phy_device,
+++		.name		= "RTL8251B C45 5Gbps PHY",
+++		.probe		= rtl8251b_mp_c45_probe,
+++		.get_features	= rtl822x_c45_get_features,
+++		.config_aneg	= rtl822x_c45_config_aneg,
+++		.read_status	= rtl822x_c45_read_status,
+++		.suspend	= genphy_c45_pma_suspend,
+++		.resume		= rtlgen_c45_resume,
+++	}, {
++ 		.match_phy_device = rtl_internal_nbaset_match_phy_device,
++ 		.name		= "Realtek Internal NBASE-T PHY",
++ 		.flags		= PHY_IS_INTERNAL,
+-- 
+2.43.0
+
