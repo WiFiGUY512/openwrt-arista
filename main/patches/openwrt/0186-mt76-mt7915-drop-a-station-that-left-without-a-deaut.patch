@@ -1,0 +1,197 @@
+From c84ab96365fcbf59796c72ddedc70c21d25be1db Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Wed, 23 Dec 2026 11:03:14 -0600
+Subject: [PATCH] mt76: mt7915: drop a station that left without a
+ deauthentication
+
+B276: a station that roams away from the OpenWrt One without a
+deauthentication stayed associated for five minutes, and the AP sent to
+it at 6 Mbit/s all that time. The driver knows which frames were lost and
+does not tell mac80211, so hostapd's "excessive missing ACKs" never came.
+Aeolus found it on 2026-12-22 in the retries of Office's 5 GHz radio.
+
+mt76/102 reports one status for each station and TX free event, and
+leaves out what a sleeping station did not acknowledge.
+
+Tested on Office (OpenWrt One, build 115) in RAM as a module swap on
+2026-12-23 (Aeolus window 1544), with roaming test clients. Seven of them
+left without a deauthentication, six on this version of the patch. They
+were dropped 5 to 16 seconds after they came. No client that was present
+was dropped. Not tested: a sleeping client that loses frames, and WED,
+which is off there and where nothing changes.
+
+Staged for linux-wireless (2026-12-23), not sent yet.
+
+Applies after 0001-0185. mt76 PKG_RELEASE goes up by one.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ package/kernel/mt76/Makefile                  |   2 +-
+ ...-report-lost-frames-of-a-station-to-.patch | 142 ++++++++++++++++++
+ 2 files changed, 143 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mt76/patches/102-wifi-mt76-mt7915-report-lost-frames-of-a-station-to-.patch
+
+diff --git a/package/kernel/mt76/Makefile b/package/kernel/mt76/Makefile
+index dc69493a7f..5c4ed7909c 100644
+--- a/package/kernel/mt76/Makefile
++++ b/package/kernel/mt76/Makefile
+@@ -1,7 +1,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=mt76
+-PKG_RELEASE:=2
++PKG_RELEASE:=3
+ 
+ PKG_LICENSE:=BSD-3-Clause-Clear
+ PKG_LICENSE_FILES:=
+diff --git a/package/kernel/mt76/patches/102-wifi-mt76-mt7915-report-lost-frames-of-a-station-to-.patch b/package/kernel/mt76/patches/102-wifi-mt76-mt7915-report-lost-frames-of-a-station-to-.patch
+new file mode 100644
+index 0000000000..f3d7df2f1c
+--- /dev/null
++++ b/package/kernel/mt76/patches/102-wifi-mt76-mt7915-report-lost-frames-of-a-station-to-.patch
+@@ -0,0 +1,142 @@
++From 70d00ba9310899b9db9e50e8e5f74158905a1305 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Wed, 23 Dec 2026 11:03:14 -0600
++Subject: [PATCH] wifi: mt76: mt7915: report lost frames of a station to
++ mac80211
++
++A station that leaves without a deauthentication, as when it roams to an
++AP of another make or walks out of range, stays associated on mt7915
++until hostapd's inactivity timer ends, five minutes by default. All that
++time the AP sends to it at the lowest rates, each frame with all its
++retries.
++
++mac80211 has a check for this: after 50 lost frames in a row, and a second
++without an ACK, it tells hostapd, which drops the station ("disconnected
++due to excessive missing ACKs"). On mt7915 it does not see the data
++frames. The driver gets the result of each MPDU in the TX free event, but
++only adds it to its own counters. mt7603 and mt7615 report it with
++ieee80211_tx_status_noskb().
++
++Do the same from the TX free event: one status for each station in the
++event, with an ACK if any of its MPDUs was acknowledged. A failed
++aggregate then counts as one lost frame and not as many.
++
++mac80211 leaves sleeping stations out of the check, but it does not know
++which stations sleep on mt7915: the firmware buffers for them and tells
++only the driver. So do not report what a sleeping station did not
++acknowledge.
++
++With WED the driver does not see the result of the offloaded frames, so
++nothing changes there.
++
++Tested on an OpenWrt One (MT7981, WED off) with Linux 6.18 and mt76
++2026-10-28 as in OpenWrt, with stations that roam to another AP without a
++deauthentication. They are now dropped 5 to 16 seconds after they came,
++on 2.4 GHz and on 5 GHz. Before, they stayed for five minutes. No station
++that was present was dropped. No station slept while it lost frames during
++the test, so the check for sleeping stations has not been exercised. On
++this tree the patch is compile-tested only.
++
++This patch and message were written with Claude, an AI coding assistant.
++
++Fixes: e57b7901469f ("mt76: add mac80211 driver for MT7915 PCIe-based chipsets")
++---
++ mt7915/mac.c | 47 ++++++++++++++++++++++++++++++++++++++++++-----
++ 1 file changed, 42 insertions(+), 5 deletions(-)
++
++diff --git a/mt7915/mac.c b/mt7915/mac.c
++index 2a88aa37..79d34870 100644
++--- a/mt7915/mac.c
+++++ b/mt7915/mac.c
++@@ -864,6 +864,30 @@ mt7915_mac_tx_free_done(struct mt7915_dev *dev,
++ 	}
++ }
++ 
+++/* mac80211 tells hostapd to drop a station that has gone away once enough
+++ * frames in a row were lost. Feed it one status per station and event. It
+++ * does not know which stations sleep (the firmware buffers for them), so
+++ * leave out what a sleeping station did not acknowledge.
+++ */
+++static void
+++mt7915_mac_report_ack(struct mt7915_dev *dev, struct ieee80211_sta *sta,
+++		      struct mt76_wcid *wcid, bool acked)
+++{
+++	struct ieee80211_tx_info info = {};
+++
+++	if (!acked && test_bit(MT_WCID_FLAG_PS, &wcid->flags))
+++		return;
+++
+++	info.status.rates[0].idx = -1;
+++	if (acked)
+++		info.flags |= IEEE80211_TX_STAT_ACK;
+++
+++	spin_lock_bh(&dev->mt76.rx_lock);
+++	ieee80211_tx_status_noskb(mt76_phy_hw(&dev->mt76, wcid->phy_idx), sta,
+++				  &info);
+++	spin_unlock_bh(&dev->mt76.rx_lock);
+++}
+++
++ static void
++ mt7915_mac_tx_free(struct mt7915_dev *dev, void *data, int len)
++ {
++@@ -874,6 +898,7 @@ mt7915_mac_tx_free(struct mt7915_dev *dev, void *data, int len)
++ 	struct ieee80211_sta *sta = NULL;
++ 	struct mt76_wcid *wcid = NULL;
++ 	LIST_HEAD(free_list);
+++	bool acked = false, lost = false;
++ 	void *end = data + len;
++ 	bool v3, wake = false;
++ 	u16 total, count = 0;
++@@ -901,6 +926,11 @@ mt7915_mac_tx_free(struct mt7915_dev *dev, void *data, int len)
++ 			struct mt7915_sta *msta;
++ 			u16 idx;
++ 
+++			if (sta && (acked || lost))
+++				mt7915_mac_report_ack(dev, sta, wcid, acked);
+++			acked = false;
+++			lost = false;
+++
++ 			idx = FIELD_GET(MT_TX_FREE_WLAN_ID, info);
++ 			wcid = mt76_wcid_ptr(dev, idx);
++ 			sta = wcid_to_sta(wcid);
++@@ -913,18 +943,22 @@ mt7915_mac_tx_free(struct mt7915_dev *dev, void *data, int len)
++ 		}
++ 
++ 		if (!mtk_wed_device_active(&mdev->mmio.wed) && wcid) {
++-			u32 tx_retries = 0, tx_failed = 0, count;
+++			u32 tx_retries = 0, tx_failed = 0, count, stat;
++ 
++ 			if (v3 && (info & MT_TX_FREE_MPDU_HEADER_V3)) {
++ 				count = FIELD_GET(MT_TX_FREE_COUNT_V3, info);
+++				stat = FIELD_GET(MT_TX_FREE_STAT_V3, info);
++ 				tx_retries = count ? count - 1 : 0;
++-				tx_failed = tx_retries +
++-					!!FIELD_GET(MT_TX_FREE_STAT_V3, info);
+++				tx_failed = tx_retries + !!stat;
+++				acked |= !stat;
+++				lost |= !!stat;
++ 			} else if (!v3 && (info & MT_TX_FREE_MPDU_HEADER)) {
++ 				count = FIELD_GET(MT_TX_FREE_COUNT, info);
+++				stat = FIELD_GET(MT_TX_FREE_STAT, info);
++ 				tx_retries = count ? count - 1 : 0;
++-				tx_failed = tx_retries +
++-					!!FIELD_GET(MT_TX_FREE_STAT, info);
+++				tx_failed = tx_retries + !!stat;
+++				acked |= !stat;
+++				lost |= !!stat;
++ 			}
++ 			wcid->stats.tx_retries += tx_retries;
++ 			wcid->stats.tx_failed += tx_failed;
++@@ -950,6 +984,9 @@ mt7915_mac_tx_free(struct mt7915_dev *dev, void *data, int len)
++ 		}
++ 	}
++ 
+++	if (sta && (acked || lost))
+++		mt7915_mac_report_ack(dev, sta, wcid, acked);
+++
++ 	mt7915_mac_tx_free_done(dev, &free_list, wake);
++ }
++ 
++-- 
++2.43.0
++
+-- 
+2.43.0
+

@@ -50,7 +50,7 @@ import * as struct from 'struct';
 import * as socket from 'socket';
 import * as nl80211 from 'nl80211';
 
-const BOARDS = { "arista,c-230": "0000:01:00.0", "arista,c260": "0000:01:00.0", "arista,c-260": "0000:01:00.0", "arista,c360": "0001:01:00.0", "arista,c-360": "0001:01:00.0", "arista,w-118": "0000:01:00.0", "arista,c-460": "0000:01:00.0", "mojo,c-130": "0002:01:00.0" };
+const BOARDS = { "arista,c-230": "0000:01:00.0", "arista,c-250": "0000:01:00.0", "arista,c260": "0000:01:00.0", "arista,c-260": "0000:01:00.0", "arista,c360": "0001:01:00.0", "arista,c-360": "0001:01:00.0", "arista,w-118": "0000:01:00.0", "arista,c-460": "0000:01:00.0", "mojo,c-130": "0002:01:00.0" };
 // boards with a BLE controller and no scan radio: the BLE survey alone
 const BLE_BOARDS = { "arista,w318": true, "arista,w-318": true };
 // boards whose BLE controller is one side of a radio that also runs Thread and Zigbee (Arista C-460: its

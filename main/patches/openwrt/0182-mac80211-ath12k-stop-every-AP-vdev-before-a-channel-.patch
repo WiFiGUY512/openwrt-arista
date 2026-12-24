@@ -1,0 +1,180 @@
+From c73e2330ef949bf3824ea20a6bf98612e4b10fd5 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Mon, 14 Dec 2026 11:10:36 -0600
+Subject: [PATCH] mac80211: ath12k: stop every AP vdev before a channel switch
+ starts them
+
+B267: when aeolus-rrm moved the C-460's three radios by CSA, its
+2.4 GHz and 5 GHz radios, with four BSSs each, stopped beaconing until
+a radio restart. The 6 GHz radio, with one BSS, was fine. Clients
+found the BSSs only by probing. The cause is the QCN9274 firmware
+after an in-place restart (WMI_VDEV_RESTART) of several AP vdevs on
+one radio. The driver restarts and brings up every vdev with no error,
+yet no beacon goes out. It is the same kind of fault as B101 on
+IPQ8074, which port 0039 fixes for ath11k.
+
+ath12k/998 does what 0039 does: on a channel switch it takes every AP
+vdev down and stops it before any of them starts on the new channel,
+then starts them, and sets the HE and EHT beamforming modes again as
+the first start does. MLD links keep the restart.
+
+Tested on the C-460 in RAM as module swaps on 270 (Aeolus window 1490,
+2026-12-14), with 2.4 GHz switched by hostapd switch_chan:
+- Stock: frozen after the countdown, reproduced twice.
+- Each vdev up right after its own restart: frozen. The upstream
+  deferral 6917e268c433 is not the cause.
+- Stop all, then start: beacons kept going 11 -> 6 and 6 -> 11, with
+  no failures.
+The shipping form adds the AP/MLD condition and the beamforming modes
+to the tested one. It compiled with no warnings in the 270 tree;
+build 271 is its first run. No client was associated during the test.
+
+Applies after 0001-0180. 0181 is held for the C-330. PKG_RELEASE
+71 -> 72. A private C-460 commit (0173) would now set r73.
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ package/kernel/mac80211/Makefile              |   2 +-
+ ...-before-a-channel-switch-starts-them.patch | 117 ++++++++++++++++++
+ 2 files changed, 118 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath12k/998-wifi-ath12k-stop-every-AP-vdev-before-a-channel-switch-starts-them.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index 8f9e402d54..346fdac4d4 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=71
++PKG_RELEASE:=72
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath12k/998-wifi-ath12k-stop-every-AP-vdev-before-a-channel-switch-starts-them.patch b/package/kernel/mac80211/patches/ath12k/998-wifi-ath12k-stop-every-AP-vdev-before-a-channel-switch-starts-them.patch
+new file mode 100644
+index 0000000000..b8bef0cd39
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath12k/998-wifi-ath12k-stop-every-AP-vdev-before-a-channel-switch-starts-them.patch
+@@ -0,0 +1,117 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Mon, 14 Dec 2026 11:30:00 -0600
++Subject: [PATCH] wifi: ath12k: stop every AP vdev before a channel switch starts them
++
++On a channel switch, ath12k_mac_update_vif_chan() restarts each vdev
++that is up on the new channel (WMI_VDEV_RESTART_REQUEST). With several
++AP vdevs on one QCN9274 radio, the firmware sends no beacon on any of
++them after the switch. Every restart and vdev up succeeds, but the
++beacon counters in fw_stats/beacon_stats stop after the countdown
++beacons and stay there until the radio is stopped and started. Probe
++responses still go out. A radio with a single AP vdev switches fine.
++
++Seen with four AP vdevs (no MBSSID) on 2.4 GHz, moved from channel 11
++to 6 by hostapd: after the ten countdown beacons, vdev 0 only counts
++beacon failures and the others make no attempt. In the WMI trace, the
++switch count event for four vdevs is followed by the four restarts,
++with a second switch count event for the three vdevs not restarted yet
++right after the first restart, then the templates and vdev up for all
++four, with no error. Bringing each vdev up right after its own
++restart, instead of after CSA finalize as commit 6917e268c433 ("wifi:
++ath12k: Defer vdev bring-up until CSA finalize to avoid stale beacon")
++does, makes no difference, nor does a beacon update.
++
++Take every AP vdev that is up down and stop it before any of them
++starts on the new channel, as a fresh start of the radio does. Then
++start them instead of restarting them, and set the HE and EHT
++beamforming modes again, as enabling the beacon does after the first
++start. A vdev that cannot be stopped is restarted as before. MLD links
++keep the restart, as this was not tested with MLO.
++
++With this, the four vdevs keep beaconing through the switch from 11 to
++6 and back, with no beacon failure, and the second switch count event
++is gone.
++
++Tested-on: QCN9274 hw2.0 PCI WLAN.WBE.1.6-01243-QCAHKSWPL_SILICONZ-1
++---
++The change and this message were written with Claude, an AI coding
++assistant. The test ran on a form without the AP/MLD condition and
++without setting the beamforming modes again.
++
++--- a/drivers/net/wireless/ath/ath12k/mac.c	2026-12-14 10:43:42.094006244 -0600
+++++ b/drivers/net/wireless/ath/ath12k/mac.c	2026-12-14 11:05:18.472602592 -0600
++@@ -11651,9 +11651,46 @@ ath12k_mac_update_vif_chan(struct ath12k
++ 	int ret;
++ 	int i;
++ 	bool monitor_vif = false;
+++	unsigned long stopped = 0;
++ 
++ 	lockdep_assert_wiphy(ath12k_ar_to_hw(ar)->wiphy);
++ 
+++	/* Take every AP vdev that is up down and stop it before any of them
+++	 * starts on the new channel, as a fresh start of the radio does.
+++	 * When several AP vdevs of one radio are restarted in place, QCN9274
+++	 * firmware sends no beacon on any of them after the switch. MLD
+++	 * links keep the restart, as this was not tested with MLO.
+++	 */
+++	for (i = 0; i < n_vifs && i < BITS_PER_LONG; i++) {
+++		vif = vifs[i].vif;
+++		ahvif = ath12k_vif_to_ahvif(vif);
+++		if (ahvif->vdev_type != WMI_VDEV_TYPE_AP ||
+++		    ieee80211_vif_is_mld(vif))
+++			continue;
+++
+++		link_id = vifs[i].link_conf->link_id;
+++		arvif = wiphy_dereference(ath12k_ar_to_hw(ar)->wiphy,
+++					  ahvif->link[link_id]);
+++		if (!arvif || !arvif->is_started || !arvif->is_up)
+++			continue;
+++
+++		ret = ath12k_wmi_vdev_down(ar, arvif->vdev_id);
+++		if (ret) {
+++			ath12k_warn(ab, "failed to down vdev %d: %d\n",
+++				    arvif->vdev_id, ret);
+++			continue;
+++		}
+++
+++		ret = ath12k_mac_vdev_stop(arvif);
+++		if (ret) {
+++			ath12k_warn(ab, "failed to stop vdev %d: %d\n",
+++				    arvif->vdev_id, ret);
+++			continue;
+++		}
+++
+++		stopped |= BIT(i);
+++	}
+++
++ 	for (i = 0; i < n_vifs; i++) {
++ 		vif = vifs[i].vif;
++ 		ahvif = ath12k_vif_to_ahvif(vif);
++@@ -11686,7 +11723,25 @@ ath12k_mac_update_vif_chan(struct ath12k
++ 		/* Firmware expect vdev_restart only if vdev is up.
++ 		 * If vdev is down then it expect vdev_stop->vdev_start.
++ 		 */
++-		if (arvif->is_up) {
+++		if (i < BITS_PER_LONG && (stopped & BIT(i))) {
+++			ret = ath12k_mac_vdev_start(arvif, vifs[i].new_ctx);
+++			if (ret) {
+++				ath12k_warn(ab, "failed to start vdev %d: %d\n",
+++					    arvif->vdev_id, ret);
+++				continue;
+++			}
+++
+++			/* as enabling the beacon does after the first start */
+++			ret = ath12k_mac_set_he_txbf_conf(arvif);
+++			if (ret)
+++				ath12k_warn(ab, "failed to set HE TXBF config for vdev %d: %d\n",
+++					    arvif->vdev_id, ret);
+++
+++			ret = ath12k_mac_set_eht_txbf_conf(arvif);
+++			if (ret)
+++				ath12k_warn(ab, "failed to set EHT TXBF config for vdev %d: %d\n",
+++					    arvif->vdev_id, ret);
+++		} else if (arvif->is_up) {
++ 			ret = ath12k_mac_vdev_restart(arvif, vifs[i].new_ctx);
++ 			if (ret) {
++ 				ath12k_warn(ab, "failed to restart vdev %d: %d\n",
+-- 
+2.43.0
+

@@ -19,10 +19,12 @@ first boot.
 |---|---|---|---|
 | [C-360](c360/README.md) | Qualcomm IPQ8076A + QCN9074 + QCN9072 | 25.12, main | Working: all radios, Bluetooth LE, the scan radio, both 10 GbE ports |
 | [C-260](c260/README.md) | Qualcomm IPQ8078A + QCA9882 | 25.12, main | Working: all radios, the scan radio, Bluetooth, both Ethernet ports (5 Gb/s, PoE in on either), LEDs, button, USB, PoE power policy, install and sysupgrade |
+| [C-250](c250/README.md) | Qualcomm IPQ8078A + QCA9882 | main | Working on one unit (the C-260's board, two 2.5 GbE ports): all radios, the scan radio, Bluetooth, both Ethernet ports (seen at 1 Gb/s, PoE in on either), LEDs, PoE power policy, install |
 | [C-230](c230/README.md) | Qualcomm IPQ8071A + QCA9882 | main | Working on one unit: all radios (access points on the IPQ8071A's), the scan radio, Bluetooth (with Arista's PS keys file), both Ethernet ports (5 Gb/s with PoE in, 1 Gb/s), LEDs, button, USB, TPM, PoE power policy, install and sysupgrade |
 | [C-200](c200/README.md) | Qualcomm IPQ6010 | main | Working on one unit: both radios, Ethernet (943 Mbit/s out with 0075), LEDs, button, TPM, install and sysupgrade |
 | [W-318](w318/README.md) | Qualcomm IPQ6010 + QCN9072 | 25.12, main | Working: all radios, Bluetooth LE, the TPM, Ethernet, LEDs, button, USB, PoE power policy, install and sysupgrade |
 | [W-118](w118/README.md) | Qualcomm IPQ4019 + QCA9882 | main | Working: all radios, Bluetooth LE, Ethernet, LEDs, button, PoE out, install and sysupgrade; the scan radio's airscan not yet run |
+| [O-435](o435/README.md) | Qualcomm IPQ5332 + 2x QCN9224 | main (with IPQ5332 pull request #23161) | Working in RAM on one unit: all three bands, both Ethernet ports (seen at 1 Gb/s), LEDs, button. Not yet installed on a unit; Arista 22.x must be downgraded first |
 | [C-130](c130/README.md) | Qualcomm IPQ8068 + 2x QCA9994 + QCA9882 | main | Working on one unit: all three radios (4x4, 4x4, 2x2), the scan radio's airscan and dfs-look, Ethernet, LEDs, button, USB, PoE power policy, install and sysupgrade. The device is Tomasz Maciej Nowak's (not yet in OpenWrt) |
 
 ## Install
@@ -35,12 +37,13 @@ cable:
 That page has the one command to paste, what you will see, and what to do if
 it stops. The installer finds the AP, reads its model, takes the current
 build for it, saves the AP's own firmware to the PC first, and installs. It
-installs every model here (the C-130, C-200, C-230, C-260, C-360, C-460,
-W-118 and W-318), updates an AP that already runs this port, and puts Arista's firmware
+installs every model here (the C-130, C-200, C-230, C-250, C-260, C-360,
+C-460, O-105, W-118 and W-318), updates an AP that already runs this port, and puts Arista's firmware
 back.
 
 What is particular to each model after the install is in its `INSTALL.md`:
-[c360](c360/INSTALL.md), [c260](c260/INSTALL.md), [c230](c230/INSTALL.md),
+[c360](c360/INSTALL.md), [c260](c260/INSTALL.md) (also the C-250's,
+see [c250](c250/README.md)), [c230](c230/INSTALL.md),
 [c460](c460/INSTALL.md), [c200](c200/INSTALL.md), [w318](w318/INSTALL.md),
 [w118](w118/INSTALL.md), [c130](c130/INSTALL.md).
 
@@ -92,10 +95,11 @@ any OpenWrt device.
 ### OpenWrt main
 
 ```
-main/build-main.sh ipq807x     # the C-360 and the C-260
+main/build-main.sh ipq807x     # the C-360, C-260, C-250 and C-230
 main/build-main.sh ipq60xx     # the W-318
 main/build-main.sh ipq40xx     # the W-118
 main/build-main.sh ipq806x DIR # the C-130 (kernel 6.18: an OpenWrt directory of its own)
+main/build-main.sh ipq53xx DIR # the O-435 (kernel 6.18, with IPQ5332 support: see o435/README.md)
 ```
 
 The same models on OpenWrt main, built from the devices' upstream pull

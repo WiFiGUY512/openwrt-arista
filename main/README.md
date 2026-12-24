@@ -1,31 +1,35 @@
 # OpenWrt main
 
-The C-360, C-260, C-230, W-318, C-200 and W-118 on OpenWrt main, as the lab units run them. Main
+The C-360, C-260, C-250, C-230, W-318, C-200 and W-118 on OpenWrt main, as the lab units run them. Main
 has the new Ethernet driver (qca_edma with multi-queue RX and TX: 9.3 Gb/s
 up and 4.5 Gb/s down at 10G on the C-360, against 1.4 and 2.05 on 25.12),
 and the devices' upstream pull requests are written for it.
 
 ```
-main/build-main.sh ipq807x     # the C-360, the C-260 and the C-230
+main/build-main.sh ipq807x     # the C-360, the C-260, the C-250 and the C-230
 main/build-main.sh ipq60xx     # the W-318 and the C-200
 main/build-main.sh ipq40xx     # the W-118 (target ipq40xx)
 main/build-main.sh ipq95xx DIR # the C-460 (target qualcommbe, kernel 6.18: give it
                                # an OpenWrt directory of its own); bring-up, RAM boot only
 main/build-main.sh ipq806x DIR # the C-130 (target ipq806x, kernel 6.18: a directory of
                                # its own too)
+main/build-main.sh ipq53xx DIR # the O-435 (target qualcommbe, kernel 6.18, the C-460's
+                               # directory can serve): main's patches less 0158-0161,
+                               # then o435/patches/openwrt/ (IPQ5332 support from
+                               # openwrt/openwrt#23161, and the device)
 ```
 
 The C-130's device is not this port's: it is Tomasz Maciej Nowak's
 (0134 below), so its image names are `mojo_c-130` and its board name
 `mojo,c-130`, out in `out/main/<version>/c130/`.
 
-Out, in `out/main/<version>/`: `c360/`, `c260/`, `c230/`, `w318/`, `c200/`, `w118/`
+Out, in `out/main/<version>/`: `c360/`, `c260/`, `c250/`, `c230/`, `w318/`, `c200/`, `w118/`
 with each model's images,
 `feed-<subtarget>/` with the build's packages and every kernel module, and
 `SHA256SUMS`. The models' `INSTALL.md` cover installing; main's images are
-named `arista_c-360`, `arista_c-260`, `arista_c-230`, `arista_w-318`,
+named `arista_c-360`, `arista_c-260`, `arista_c-250`, `arista_c-230`, `arista_w-318`,
 `arista_c-200` and `arista_w-118`, and their board names are `arista,c-360`,
-`arista,c-260`, `arista,c-230`, `arista,w-318`, `arista,c-200` and
+`arista,c-260`, `arista,c-250`, `arista,c-230`, `arista,w-318`, `arista,c-200` and
 `arista,w-118`.
 
 **An image says which port build it is.** `<version>` (git describe of
@@ -64,6 +68,11 @@ of the bridge (the port tools do). Upgrades keep a unit's own settings.
   - 0019-0020: the C-230 (device, radio LEDs), its pull request not yet
     sent; made on top of 0001-0018, so it joins the C-260's and C-360's
     entries in the shared lists.
+  - 0183: the C-250 (device tree, image, LEDs, network and MACs, radio LEDs,
+    sysupgrade, U-Boot environment;
+    [c250/README.md](../c250/README.md)), its pull request not yet sent.
+    Everything else is the C-260's: its board data, Bluetooth, power
+    policy, airscan and installer take `arista,c-250` too.
   - 0021: ath11k checks a monitor MSDU's buffer address against the
     buffer its cookie names (ath11k patch 102, meant for upstream). The
     device sometimes lists a buffer it handed back already, whose buf_id

@@ -43,16 +43,47 @@ tftpboot 0x60000000 openwrt-qualcommax-ipq60xx-arista_c-200-initramfs-uImage.itb
 bootm 0x60000000#config@cp01-c3
 ```
 
-The installer takes its address by DHCP on the port.
+The installer takes its address by DHCP on the port. SSH as root, no
+password.
 
 ## 3. Back up the flash
 
 Every MTD partition (`/proc/mtd`) to another machine, with checksums. `0:ART`
 holds the unit's calibration data and MAC address and exists nowhere else.
+From a PC, in a Unix shell (Linux, macOS, or WSL or Git Bash on Windows;
+PowerShell's `>` alters binary data):
+
+```
+AP=<installer address>
+mkdir c200-backup && cd c200-backup
+ssh root@$AP cat /proc/mtd > proc-mtd.txt
+for n in $(ssh root@$AP "cut -d: -f1 /proc/mtd | grep mtd"); do
+  ssh root@$AP "cat /dev/$n" > c200-$n.bin
+  ssh root@$AP "sha256sum /dev/$n" | sed "s| /dev/$n| c200-$n.bin|" >> SHA256SUMS
+done
+sha256sum -c SHA256SUMS
+```
+
+On macOS the last line is `shasum -a 256 -c SHA256SUMS`. Every file must
+say `OK`. The two slots (`rootfs`, `rootfs_1`) are 256 MiB each, so this
+takes a few minutes. Keep the folder; `proc-mtd.txt` names each file's
+partition (`0:ART` is mtd17, slot 0's Arista system mtd0).
 
 ## 4. Write OpenWrt to slot 0
 
-Copy the factory image to `/tmp`, then (slot 0 is `rootfs`, mtd0):
+Copy the factory image to `/tmp` from the PC and check that it arrived whole:
+
+```
+scp -O openwrt-qualcommax-ipq60xx-arista_c-200-squashfs-factory.ubi root@$AP:/tmp/
+ssh root@$AP sha256sum /tmp/openwrt-qualcommax-ipq60xx-arista_c-200-squashfs-factory.ubi
+```
+
+The sum must match the image's line in the release's `SHA256SUMS`.
+OpenWrt's SSH server has no SFTP, so `scp` needs `-O` (without it, it
+stops with `sftp-server: not found`); an older scp that doesn't know `-O`
+works without it.
+
+Then on the AP (slot 0 is `rootfs`, mtd0):
 
 ```
 ubidetach -p /dev/mtd0

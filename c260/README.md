@@ -100,7 +100,10 @@ Seen working on a unit unless marked otherwise.
 - **Bluetooth** (`arista-c260-bluetooth`): the CSR8811 starts as Arista
   starts it, with its PS keys copied from slot 1, and is `hci0` for BlueZ
   (HCI 4.2), powered on with LE on, not advertising, as the C-360's is. On a
-  unit: airscan's LE survey heard 17 devices in 6 s.
+  unit: airscan's LE survey heard 17 devices in 6 s. Arista 8.9.0 has no PS
+  keys file: there it goes in
+  `/lib/firmware/csr8x11-a12-bt4.2-patch.psr` by hand, as on the C-230, and
+  sysupgrade keeps it.
 - **The LEDs.** Power is orange while booting, in failsafe and while
   upgrading, green when running. Each Ethernet port's LED is green while it
   has a link, at any speed, as upstream has it (the 25.12 images split

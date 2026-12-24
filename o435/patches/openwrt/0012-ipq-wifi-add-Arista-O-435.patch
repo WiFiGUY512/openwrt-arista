@@ -1,0 +1,43 @@
+From 2128553fd359a19a1a6e3cff73c7221229cb4979 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Tue, 22 Dec 2026 14:19:13 -0600
+Subject: [PATCH] ipq-wifi: add Arista O-435
+
+Package the Arista O-435's board file: board-arista_o-435.qcn9274 for
+its two QCN9224 cards, with linux-firmware's regdb (qca-wireless branch
+arista-o435). ath12k does not start a QCN9274 without a regdb, and this
+file replaces the board-2.bin that has it.
+
+Upstream this hunk belongs to the device commit. It is a port patch of
+its own because the board list here already holds the Arista models the
+main patches add.
+
+Assisted-by: Claude:claude-opus-5-6
+Signed-off-by: Christopher Griffin <christophergriffin05@gmail.com>
+---
+ package/firmware/ipq-wifi/Makefile | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+index 202146dc0c..8e32ed884c 100644
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -38,6 +38,7 @@ ALLWIFIBOARDS:= \
+ 	arista_c-360 \
+ 	arista_c-460 \
+ 	arista_o-105 \
++	arista_o-435 \
+ 	arista_w-118 \
+ 	arista_w-318 \
+ 	aruba_ap-303 \
+@@ -268,6 +269,7 @@ $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
+ $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
+ $(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
+ $(eval $(call generate-ipq-wifi-package,arista_o-105,Arista O-105))
++$(eval $(call generate-ipq-wifi-package,arista_o-435,Arista O-435))
+ $(eval $(call generate-ipq-wifi-package,arista_w-118,Arista W-118))
+ $(eval $(call generate-ipq-wifi-package,arista_w-318,Arista W-318))
+ $(eval $(call generate-ipq-wifi-package,aruba_ap-303,Aruba AP-303))
+-- 
+2.43.0
+

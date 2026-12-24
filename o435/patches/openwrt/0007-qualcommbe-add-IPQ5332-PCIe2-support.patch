@@ -1,0 +1,501 @@
+From 7c77a71726bd7b8ffc88e7d711eb4e529d9bb9be Mon Sep 17 00:00:00 2001
+From: Til Kaiser <mail@tk154.de>
+Date: Sat, 25 Apr 2026 15:55:42 +0200
+Subject: [PATCH 07/11] qualcommbe: add IPQ5332 PCIe2 support
+
+Add the IPQ5332 specific changes required to use the second PCIe
+controller, including the shared reset and mux handling in the UNIPHY
+driver and the corresponding DTS nodes.
+
+Signed-off-by: Til Kaiser <mail@tk154.de>
+(cherry picked from commit ce455de84c62db6beae023f5cfe4dd479ad3473e)
+---
+ ...dd-shared-reset-and-mux-mode-support.patch | 223 ++++++++++++++++
+ ...dd-pcie2-uniphy-and-controller-nodes.patch | 245 ++++++++++++++++++
+ 2 files changed, 468 insertions(+)
+ create mode 100644 target/linux/qualcommbe/patches-6.18/0385-phy-qcom-uniphy-pcie-28lp-add-shared-reset-and-mux-mode-support.patch
+ create mode 100644 target/linux/qualcommbe/patches-6.18/0386-arm64-dts-qcom-ipq5332-add-pcie2-uniphy-and-controller-nodes.patch
+
+diff --git a/target/linux/qualcommbe/patches-6.18/0385-phy-qcom-uniphy-pcie-28lp-add-shared-reset-and-mux-mode-support.patch b/target/linux/qualcommbe/patches-6.18/0385-phy-qcom-uniphy-pcie-28lp-add-shared-reset-and-mux-mode-support.patch
+new file mode 100644
+index 0000000000..a673a0fb69
+--- /dev/null
++++ b/target/linux/qualcommbe/patches-6.18/0385-phy-qcom-uniphy-pcie-28lp-add-shared-reset-and-mux-mode-support.patch
+@@ -0,0 +1,223 @@
++From 7794c2ee2d7d98a6ea5907eada584066c6d84661 Mon Sep 17 00:00:00 2001
++From: Til Kaiser <mail@tk154.de>
++Date: Sat, 19 Apr 2026 12:00:00 +0200
++Subject: [PATCH] phy: qcom: uniphy-pcie-28lp: add shared reset and mux mode
++ support
++
++IPQ5332 can run the UNIPHY block either as a 2-lane PCIe PHY or as two
++independent 1-lane PHYs. Enabling PCIe2 requires programming the mux into
++2-port mode and handling the shared AHB reset line correctly between PCIe1
++and PCIe2.
++
++Update the driver to:
++- request resets by name instead of a single reset array
++- support optional shared handling for the phy_ahb reset
++- prime/deassert the shared reset before the assert/deassert sequence
++- program the TCSR mux register via qti,phy-mux-regs
++- select 2-port or 2-lane mode based on qti,multiplexed-phy
++
++The reset sequencing and mux handling added here are adapted from the
++downstream Qualcomm/QSDK UNIPHY PCIe driver behavior.
++The PCIe0 and PCIe1 PHY nodes were updated accordingly.
++
++Signed-off-by: Til Kaiser <mail@tk154.de>
++---
++
++--- a/drivers/phy/qualcomm/phy-qcom-uniphy-pcie-28lp.c
+++++ b/drivers/phy/qualcomm/phy-qcom-uniphy-pcie-28lp.c
++@@ -38,6 +38,8 @@
++ #define SSCG_CTRL_REG_5		0xac
++ #define SSCG_CTRL_REG_6		0xb0
++ #define PCS_INTERNAL_CONTROL_2	0x2d8
+++#define TCSR_2LANE_MODE			0x0
+++#define TCSR_2PORT_MODE			0x1
++ 
++ #define PHY_CFG_PLLCFG				0x220
++ #define PHY_CFG_EIOS_DTCT_REG			0x3e4
++@@ -68,8 +70,11 @@ struct qcom_uniphy_pcie {
++ 	const struct qcom_uniphy_pcie_data *data;
++ 	struct clk_bulk_data *clks;
++ 	int num_clks;
++-	struct reset_control *resets;
+++	struct reset_control *res_phy;
+++	struct reset_control *res_phy_ahb;
+++	struct reset_control *res_phy_phy;
++ 	void __iomem *base;
+++	bool shared_reset;
++ 	int lanes;
++ };
++ 
++@@ -158,10 +163,19 @@ static void qcom_uniphy_pcie_init(struct
++ static int qcom_uniphy_pcie_power_off(struct phy *x)
++ {
++ 	struct qcom_uniphy_pcie *phy = phy_get_drvdata(x);
+++	int ret;
++ 
++ 	clk_bulk_disable_unprepare(phy->num_clks, phy->clks);
++ 
++-	return reset_control_assert(phy->resets);
+++	ret = reset_control_assert(phy->res_phy);
+++	if (ret)
+++		return ret;
+++
+++	ret = reset_control_assert(phy->res_phy_phy);
+++	if (ret)
+++		return ret;
+++
+++	return reset_control_assert(phy->res_phy_ahb);
++ }
++ 
++ static int qcom_uniphy_pcie_power_on(struct phy *x)
++@@ -169,17 +183,50 @@ static int qcom_uniphy_pcie_power_on(str
++ 	struct qcom_uniphy_pcie *phy = phy_get_drvdata(x);
++ 	int ret;
++ 
++-	ret = reset_control_assert(phy->resets);
+++	/* phy_ahb reset is shared between pcie1 and pcie2. */
+++	if (phy->shared_reset) {
+++		ret = reset_control_deassert(phy->res_phy_ahb);
+++		if (ret) {
+++			dev_err(phy->dev, "shared reset prime deassert failed (%d)\n", ret);
+++			return ret;
+++		}
+++	}
+++
+++	ret = reset_control_assert(phy->res_phy);
++ 	if (ret) {
++-		dev_err(phy->dev, "reset assert failed (%d)\n", ret);
+++		dev_err(phy->dev, "phy reset assert failed (%d)\n", ret);
+++		return ret;
+++	}
+++
+++	ret = reset_control_assert(phy->res_phy_phy);
+++	if (ret) {
+++		dev_err(phy->dev, "phy_phy reset assert failed (%d)\n", ret);
+++		return ret;
+++	}
+++
+++	ret = reset_control_assert(phy->res_phy_ahb);
+++	if (ret) {
+++		dev_err(phy->dev, "phy_ahb reset assert failed (%d)\n", ret);
++ 		return ret;
++ 	}
++ 
++ 	usleep_range(RST_ASSERT_DELAY_MIN_US, RST_ASSERT_DELAY_MAX_US);
++ 
++-	ret = reset_control_deassert(phy->resets);
+++	ret = reset_control_deassert(phy->res_phy);
+++	if (ret) {
+++		dev_err(phy->dev, "phy reset deassert failed (%d)\n", ret);
+++		return ret;
+++	}
+++
+++	ret = reset_control_deassert(phy->res_phy_phy);
++ 	if (ret) {
++-		dev_err(phy->dev, "reset deassert failed (%d)\n", ret);
+++		dev_err(phy->dev, "phy_phy reset deassert failed (%d)\n", ret);
+++		return ret;
+++	}
+++
+++	ret = reset_control_deassert(phy->res_phy_ahb);
+++	if (ret) {
+++		dev_err(phy->dev, "phy_ahb reset deassert failed (%d)\n", ret);
++ 		return ret;
++ 	}
++ 
++@@ -198,6 +245,31 @@ static int qcom_uniphy_pcie_power_on(str
++ 	return 0;
++ }
++ 
+++static int qcom_uniphy_pcie_set_mux_mode(struct qcom_uniphy_pcie *phy, u32 mode)
+++{
+++	struct of_phandle_args args;
+++	struct regmap *mux_map;
+++	int ret;
+++
+++	ret = of_parse_phandle_with_fixed_args(dev_of_node(phy->dev),
+++					       "qti,phy-mux-regs", 1, 0, &args);
+++	if (ret)
+++		return ret;
+++
+++	mux_map = syscon_node_to_regmap(args.np);
+++	of_node_put(args.np);
+++	if (IS_ERR(mux_map))
+++		return dev_err_probe(phy->dev, PTR_ERR(mux_map),
+++				     "failed to map phy mux register\n");
+++
+++	ret = regmap_write(mux_map, args.args[0], mode);
+++	if (ret)
+++		return dev_err_probe(phy->dev, ret,
+++				     "failed to configure phy mux mode\n");
+++
+++	return 0;
+++}
+++
++ static inline int qcom_uniphy_pcie_get_resources(struct platform_device *pdev,
++ 						 struct qcom_uniphy_pcie *phy)
++ {
++@@ -211,9 +283,29 @@ static inline int qcom_uniphy_pcie_get_r
++ 	if (phy->num_clks < 0)
++ 		return phy->num_clks;
++ 
++-	phy->resets = devm_reset_control_array_get_exclusive(phy->dev);
++-	if (IS_ERR(phy->resets))
++-		return PTR_ERR(phy->resets);
+++	phy->shared_reset = device_property_read_bool(phy->dev,
+++				 "phy-ahb-shared-reset");
+++
+++	phy->res_phy = devm_reset_control_get_exclusive(phy->dev, "phy");
+++	if (IS_ERR(phy->res_phy))
+++		return PTR_ERR(phy->res_phy);
+++
+++	phy->res_phy_phy = devm_reset_control_get_optional_exclusive(phy->dev, "phy_phy");
+++	if (IS_ERR(phy->res_phy_phy))
+++		return PTR_ERR(phy->res_phy_phy);
+++
+++	if (phy->shared_reset)
+++		phy->res_phy_ahb = devm_reset_control_get_optional_shared(phy->dev, "phy_ahb");
+++	else
+++		phy->res_phy_ahb = devm_reset_control_get_optional_exclusive(phy->dev, "phy_ahb");
+++	if (IS_ERR(phy->res_phy_ahb))
+++		return PTR_ERR(phy->res_phy_ahb);
+++
+++	if (of_find_property(dev_of_node(phy->dev), "qti,phy-mux-regs", NULL)) {
+++		return qcom_uniphy_pcie_set_mux_mode(phy,
+++			device_property_read_bool(phy->dev, "qti,multiplexed-phy") ?
+++			TCSR_2PORT_MODE : TCSR_2LANE_MODE);
+++	}
++ 
++ 	return 0;
++ }
++--- a/arch/arm64/boot/dts/qcom/ipq5332.dtsi
+++++ b/arch/arm64/boot/dts/qcom/ipq5332.dtsi
++@@ -276,6 +276,10 @@
++ 				 <&gcc GCC_PCIE3X1_PHY_AHB_CLK_ARES>,
++ 				 <&gcc GCC_PCIE3X1_0_PHY_PHY_BCR>;
++ 
+++			reset-names = "phy",
+++				      "phy_ahb",
+++				      "phy_phy";
+++
++ 			#clock-cells = <0>;
++ 
++ 			#phy-cells = <0>;
++@@ -289,6 +293,8 @@
++ 			compatible = "qcom,ipq5332-uniphy-pcie-phy";
++ 			reg = <0x004b1000 0x1000>;
++ 
+++			qti,phy-mux-regs = <&tcsr 0x10544>;
+++
++ 			clocks = <&gcc GCC_PCIE3X2_PIPE_CLK>,
++ 				 <&gcc GCC_PCIE3X2_PHY_AHB_CLK>;
++ 
++@@ -296,6 +302,10 @@
++ 				 <&gcc GCC_PCIE3X2_PHY_AHB_CLK_ARES>,
++ 				 <&gcc GCC_PCIE3X2PHY_PHY_BCR>;
++ 
+++			reset-names = "phy",
+++				      "phy_ahb",
+++				      "phy_phy";
+++
++ 			#clock-cells = <0>;
++ 
++ 			#phy-cells = <0>;
+diff --git a/target/linux/qualcommbe/patches-6.18/0386-arm64-dts-qcom-ipq5332-add-pcie2-uniphy-and-controller-nodes.patch b/target/linux/qualcommbe/patches-6.18/0386-arm64-dts-qcom-ipq5332-add-pcie2-uniphy-and-controller-nodes.patch
+new file mode 100644
+index 0000000000..af15119f0b
+--- /dev/null
++++ b/target/linux/qualcommbe/patches-6.18/0386-arm64-dts-qcom-ipq5332-add-pcie2-uniphy-and-controller-nodes.patch
+@@ -0,0 +1,245 @@
++From 52662b301cd37049134ca4362e394ea1d86bfdc0 Mon Sep 17 00:00:00 2001
++From: Til Kaiser <mail@tk154.de>
++Date: Sat, 19 Apr 2026 12:10:00 +0200
++Subject: [PATCH] arm64: dts: qcom: ipq5332: add PCIe2 UNIPHY and controller
++ nodes
++
++Add the missing IPQ5332 PCIe2 device tree pieces by introducing:
++- the pcie2 UNIPHY node
++- the pcie2 controller node
++- GCC external pipe clock wiring for all three PCIe pipe sources
++- interconnect wiring for the pcie2 controller
++
++The DTS wiring and resource layout are adapted from the downstream
++Qualcomm/QSDK device tree.
++
++Signed-off-by: Til Kaiser <mail@tk154.de>
++---
++
++--- a/arch/arm64/boot/dts/qcom/ipq5332.dtsi
+++++ b/arch/arm64/boot/dts/qcom/ipq5332.dtsi
++@@ -315,6 +315,34 @@
++ 			status = "disabled";
++ 		};
++ 
+++		pcie2_phy: phy@4b1800 {
+++			compatible = "qcom,ipq5332-uniphy-pcie-phy";
+++			reg = <0x004b1800 0x800>;
+++
+++			qti,phy-mux-regs = <&tcsr 0x10544>;
+++			qti,multiplexed-phy;
+++			phy-ahb-shared-reset;
+++
+++			clocks = <&gcc GCC_PCIE3X1_1_PIPE_CLK>,
+++				 <&gcc GCC_PCIE3X2_PHY_AHB_CLK>;
+++
+++			resets = <&gcc GCC_PCIE3X1_1_PHY_BCR>,
+++				 <&gcc GCC_PCIE3X2_PHY_AHB_CLK_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_PHY_PHY_BCR>;
+++
+++			reset-names = "phy",
+++				      "phy_ahb",
+++				      "phy_phy";
+++
+++			#clock-cells = <0>;
+++
+++			#phy-cells = <0>;
+++
+++			num-lanes = <1>;
+++
+++			status = "disabled";
+++		};
+++
++ 		tlmm: pinctrl@1000000 {
++ 			compatible = "qcom,ipq5332-tlmm";
++ 			reg = <0x01000000 0x300000>;
++@@ -342,8 +370,8 @@
++ 			clocks = <&xo_board>,
++ 				 <&sleep_clk>,
++ 				 <&pcie1_phy>,
++-				 <&pcie0_phy>,
++-				 <0>;
+++				 <&pcie2_phy>,
+++				 <&pcie0_phy>;
++ 		};
++ 
++ 		tcsr_mutex: hwlock@1905000 {
++@@ -741,6 +769,110 @@
++ 			};
++ 		};
++ 
+++		pcie2: pcie@10000000 {
+++			compatible = "qcom,pcie-ipq5332", "qcom,pcie-ipq9574";
+++			reg = <0x10000000 0xf1c>,
+++			      <0x10000f20 0xa8>,
+++			      <0x10001000 0x1000>,
+++			      <0x000f0000 0x3000>,
+++			      <0x10100000 0x1000>,
+++			      <0x000f3000 0x1000>;
+++			reg-names = "dbi",
+++				    "elbi",
+++				    "atu",
+++				    "parf",
+++				    "config",
+++				    "mhi";
+++			device_type = "pci";
+++			linux,pci-domain = <2>;
+++			num-lanes = <1>;
+++			#address-cells = <3>;
+++			#size-cells = <2>;
+++
+++			ranges = <0x01000000 0x0 0x00000000 0x10200000 0x0 0x00100000>,
+++				 <0x02000000 0x0 0x10300000 0x10300000 0x0 0x07d00000>;
+++
+++			msi-map = <0x0 &v2m0 0x0 0xffd>;
+++
+++			interrupts = <GIC_SPI 41 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 42 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 43 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 44 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 46 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 47 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 48 IRQ_TYPE_LEVEL_HIGH>,
+++				     <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
+++			interrupt-names = "msi0",
+++					  "msi1",
+++					  "msi2",
+++					  "msi3",
+++					  "msi4",
+++					  "msi5",
+++					  "msi6",
+++					  "msi7",
+++					  "global";
+++
+++			#interrupt-cells = <1>;
+++			interrupt-map-mask = <0 0 0 0x7>;
+++			interrupt-map = <0 0 0 1 &intc 0 GIC_SPI 399 IRQ_TYPE_LEVEL_HIGH>,
+++					<0 0 0 2 &intc 0 GIC_SPI 400 IRQ_TYPE_LEVEL_HIGH>,
+++					<0 0 0 3 &intc 0 GIC_SPI 401 IRQ_TYPE_LEVEL_HIGH>,
+++					<0 0 0 4 &intc 0 GIC_SPI 402 IRQ_TYPE_LEVEL_HIGH>;
+++
+++			clocks = <&gcc GCC_PCIE3X1_1_AXI_M_CLK>,
+++				 <&gcc GCC_PCIE3X1_1_AXI_S_CLK>,
+++				 <&gcc GCC_PCIE3X1_1_AXI_S_BRIDGE_CLK>,
+++				 <&gcc GCC_PCIE3X1_1_RCHG_CLK>,
+++				 <&gcc GCC_PCIE3X1_1_AHB_CLK>,
+++				 <&gcc GCC_PCIE3X1_1_AUX_CLK>;
+++			clock-names = "axi_m",
+++				      "axi_s",
+++				      "axi_bridge",
+++				      "rchng",
+++				      "ahb",
+++				      "aux";
+++
+++			assigned-clocks = <&gcc GCC_PCIE3X1_1_AUX_CLK>;
+++
+++			assigned-clock-rates = <2000000>;
+++
+++			resets = <&gcc GCC_PCIE3X1_1_PIPE_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_CORE_STICKY_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_AXI_S_STICKY_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_AXI_S_CLK_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_AXI_M_STICKY_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_AXI_M_CLK_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_AUX_CLK_ARES>,
+++				 <&gcc GCC_PCIE3X1_1_AHB_CLK_ARES>;
+++			reset-names = "pipe",
+++				      "sticky",
+++				      "axi_s_sticky",
+++				      "axi_s",
+++				      "axi_m_sticky",
+++				      "axi_m",
+++				      "aux",
+++				      "ahb";
+++
+++			phys = <&pcie2_phy>;
+++			phy-names = "pciephy";
+++
+++			interconnects = <&gcc MASTER_SNOC_PCIE3_3_M &gcc SLAVE_SNOC_PCIE3_3_M>,
+++					<&gcc MASTER_ANOC_PCIE3_3_S &gcc SLAVE_ANOC_PCIE3_3_S>;
+++			interconnect-names = "pcie-mem", "cpu-pcie";
+++
+++			status = "disabled";
+++
+++			pcie@0 {
+++				device_type = "pci";
+++				reg = <0x0 0x0 0x0 0x0 0x0>;
+++
+++				#address-cells = <3>;
+++				#size-cells = <2>;
+++				ranges;
+++			};
+++		};
+++
++ 		pcie1: pcie@18000000 {
++ 			compatible = "qcom,pcie-ipq5332", "qcom,pcie-ipq9574";
++ 			reg = <0x18000000 0xf1c>,
++--- a/drivers/clk/qcom/gcc-ipq5332.c
+++++ b/drivers/clk/qcom/gcc-ipq5332.c
++@@ -3261,6 +3261,8 @@ static const struct qcom_icc_hws_data ic
++ 	{ MASTER_ANOC_PCIE3_1_S, SLAVE_ANOC_PCIE3_1_S, GCC_SNOC_PCIE3_1LANE_S_CLK },
++ 	{ MASTER_SNOC_PCIE3_2_M, SLAVE_SNOC_PCIE3_2_M, GCC_SNOC_PCIE3_2LANE_M_CLK },
++ 	{ MASTER_ANOC_PCIE3_2_S, SLAVE_ANOC_PCIE3_2_S, GCC_SNOC_PCIE3_2LANE_S_CLK },
+++	{ MASTER_SNOC_PCIE3_3_M, SLAVE_SNOC_PCIE3_3_M, GCC_SNOC_PCIE3_1LANE_1_M_CLK },
+++	{ MASTER_ANOC_PCIE3_3_S, SLAVE_ANOC_PCIE3_3_S, GCC_SNOC_PCIE3_1LANE_1_S_CLK },
++ 	{ MASTER_SNOC_USB, SLAVE_SNOC_USB, GCC_SNOC_USB_CLK },
++ 	{ MASTER_NSSNOC_NSSCC, SLAVE_NSSNOC_NSSCC, GCC_NSSNOC_NSSCC_CLK },
++ 	{ MASTER_NSSNOC_SNOC_0, SLAVE_NSSNOC_SNOC_0, GCC_NSSNOC_SNOC_CLK },
++--- a/include/dt-bindings/interconnect/qcom,ipq5332.h
+++++ b/include/dt-bindings/interconnect/qcom,ipq5332.h
++@@ -10,28 +10,32 @@
++ #define SLAVE_SNOC_PCIE3_2_M		5
++ #define MASTER_ANOC_PCIE3_2_S		6
++ #define SLAVE_ANOC_PCIE3_2_S		7
++-#define MASTER_SNOC_USB			8
++-#define SLAVE_SNOC_USB			9
++-#define MASTER_NSSNOC_NSSCC		10
++-#define SLAVE_NSSNOC_NSSCC		11
++-#define MASTER_NSSNOC_SNOC_0		12
++-#define SLAVE_NSSNOC_SNOC_0		13
++-#define MASTER_NSSNOC_SNOC_1		14
++-#define SLAVE_NSSNOC_SNOC_1		15
++-#define MASTER_NSSNOC_ATB		16
++-#define SLAVE_NSSNOC_ATB		17
++-#define MASTER_NSSNOC_PCNOC_1		18
++-#define SLAVE_NSSNOC_PCNOC_1		19
++-#define MASTER_NSSNOC_QOSGEN_REF	20
++-#define SLAVE_NSSNOC_QOSGEN_REF		21
++-#define MASTER_NSSNOC_TIMEOUT_REF	22
++-#define SLAVE_NSSNOC_TIMEOUT_REF	23
++-#define MASTER_NSSNOC_XO_DCD		24
++-#define SLAVE_NSSNOC_XO_DCD		25
++-#define MASTER_SNOC_NSSNOC_1_CLK	26
++-#define SLAVE_SNOC_NSSNOC_1_CLK		27
++-#define MASTER_SNOC_NSSNOC_CLK		28
++-#define SLAVE_SNOC_NSSNOC_CLK		29
+++#define MASTER_SNOC_PCIE3_3_M		8
+++#define SLAVE_SNOC_PCIE3_3_M		9
+++#define MASTER_ANOC_PCIE3_3_S		10
+++#define SLAVE_ANOC_PCIE3_3_S		11
+++#define MASTER_SNOC_USB			12
+++#define SLAVE_SNOC_USB			13
+++#define MASTER_NSSNOC_NSSCC		14
+++#define SLAVE_NSSNOC_NSSCC		15
+++#define MASTER_NSSNOC_SNOC_0		16
+++#define SLAVE_NSSNOC_SNOC_0		17
+++#define MASTER_NSSNOC_SNOC_1		18
+++#define SLAVE_NSSNOC_SNOC_1		19
+++#define MASTER_NSSNOC_ATB		20
+++#define SLAVE_NSSNOC_ATB		21
+++#define MASTER_NSSNOC_PCNOC_1		22
+++#define SLAVE_NSSNOC_PCNOC_1		23
+++#define MASTER_NSSNOC_QOSGEN_REF	24
+++#define SLAVE_NSSNOC_QOSGEN_REF		25
+++#define MASTER_NSSNOC_TIMEOUT_REF	26
+++#define SLAVE_NSSNOC_TIMEOUT_REF	27
+++#define MASTER_NSSNOC_XO_DCD		28
+++#define SLAVE_NSSNOC_XO_DCD		29
+++#define MASTER_SNOC_NSSNOC_1_CLK	30
+++#define SLAVE_SNOC_NSSNOC_1_CLK		31
+++#define MASTER_SNOC_NSSNOC_CLK		32
+++#define SLAVE_SNOC_NSSNOC_CLK		33
++ 
++ #define MASTER_NSSNOC_PPE		0
++ #define SLAVE_NSSNOC_PPE		1
+-- 
+2.43.0
+

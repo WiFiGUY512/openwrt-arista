@@ -12,7 +12,9 @@
 # controller comes up as hci0, unless another controller was there first.
 #
 # The PS keys are Arista's (/sbin/csr8x11-a12-bt4.2-patch.psr), copied
-# unmodified from the unit's own Arista system in NAND slot 1 the first time;
+# unmodified from the unit's own Arista system in NAND slot 1 the first time,
+# where it has them (Arista 8.9.0 has none: then the file goes in
+# /lib/firmware by hand, and sysupgrade keeps it);
 # the BD address is set at load time to Arista's choice, the base MAC (ART
 # 0x18) less 2. Run by /etc/init.d/arista-c260-bluetooth; ends by exec'ing
 # hciattach in the foreground, so the controller lives as long as it does.
@@ -86,7 +88,7 @@ if [ ! -s "$PSR" ]; then
 		log "PS keys copied from the Arista system"
 	fi
 	rm -rf "$tmp"
-	[ -s "$PSR" ] || { log "no sbin/csr8x11-a12-bt4.2-patch.psr in the Arista system"; exit 1; }
+	[ -s "$PSR" ] || { log "no sbin/csr8x11-a12-bt4.2-patch.psr in the Arista system (Arista 8.9.0 has none); put the file in $PSR"; exit 1; }
 fi
 
 # The BD address as its PS key wants it: 00:LAP-hi, LAP-lo, 00:UAP, NAP.

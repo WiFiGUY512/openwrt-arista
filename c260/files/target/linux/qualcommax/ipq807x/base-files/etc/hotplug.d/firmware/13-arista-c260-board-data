@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# Arista C-260 on OpenWrt 25.12: the IPQ8074's board data, from the Arista
+# Arista C-260 (and C-250) on OpenWrt: the IPQ8074's board data, from the Arista
 # system in NAND slot 1, when ath11k first asks for it. The calibration comes
 # from ART (11-ath11k-caldata); this is the board data that goes with it.
 #
@@ -33,7 +33,11 @@ esac
 	[ -z "$REFRESH" ] && exit 0
 
 . /lib/functions.sh
-case "$(board_name)" in arista,c260|arista,c-260) ;; *) exit 0 ;; esac
+case "$(board_name)" in
+arista,c-250) variant=Arista-C250 ;;
+arista,c260|arista,c-260) variant=Arista-C260 ;;
+*) exit 0 ;;
+esac
 
 le32() {
 	# busybox ash does not expand "\\$(...)", so an inner printf builds the escapes
@@ -110,7 +114,7 @@ if [ -s "$tmp/fs/lib/boarddata/$file" ]; then
 	if cp "$tmp/fs/lib/boarddata/$file" "/lib/firmware/$FIRMWARE.tmp" &&
 	   mv "/lib/firmware/$FIRMWARE.tmp" "/lib/firmware/$FIRMWARE"; then
 		echo "Arista lib/boarddata/$file (country ${country:-unset})" > "/lib/firmware/$FIRMWARE.source"
-		board2 "/lib/firmware/${FIRMWARE%/*}" "bus=ahb,qmi-chip-id=0,qmi-board-id=255,variant=Arista-C260" \
+		board2 "/lib/firmware/${FIRMWARE%/*}" "bus=ahb,qmi-chip-id=0,qmi-board-id=255,variant=$variant" \
 			"bus=ahb,qmi-chip-id=0,qmi-board-id=255"
 		if [ -n "$REFRESH" ]; then
 			logger -t arista-c260-board-data "IPQ8074 board data: Arista $file, for country ${country:-unset}, from the radio's next start (reboot)"

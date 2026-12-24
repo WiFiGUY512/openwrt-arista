@@ -1,0 +1,774 @@
+From 4cd255420b66099aee0290764030ce6384c965ec Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Tue, 22 Dec 2026 01:18:01 -0600
+Subject: [PATCH] qualcommbe: ipq53xx: add support for Arista O-435
+
+The Arista O-435 is an outdoor Wi-Fi 7 access point.
+
+Hardware:
+- SoC: Qualcomm IPQ5332 (4x Cortex-A53)
+- RAM: 3 GiB
+- Storage: 8 GB eMMC, 32 MiB SPI-NOR (Winbond W25Q256JW)
+- Wi-Fi: two QCN9224 cards. pcie0 (x1): 2.4 GHz, single-MAC; pcie1
+  (x2): 5 and 6 GHz, dual-MAC
+- Ethernet: 2x multi-gig (Realtek RTL8251B family PHYs on USXGMII);
+  PoE in on lan2
+- LEDs: twelve (orange and green for power, 2.4, 5 and 6 GHz, PoE1
+  and PoE2) on a PCA9555
+- Button: reset
+- Serial: ttyMSM0, 115200 8N1
+
+OpenWrt runs from the vendor's eMMC slot 0: the kernel FIT in 0:HLOS
+(p1), squashfs in rootfs (p3), the overlay in rootfs_data (p5).
+Slot 1 keeps the vendor firmware. The board data of the two cards
+comes from ipq-wifi-arista_o-435, under the variants the device tree
+names, and the calibration from 0:ART.
+
+The card on pcie0 also advertises 5 and 6 GHz in its board data, and a
+5 GHz scan crashes its firmware, so the device tree limits it to
+2.4 GHz (ieee80211-freq-limit). The dual-MAC card has its OTP unset,
+so it needs qcom,split-phy.
+
+The MAC addresses are in 0:ART at 0x0 (lan1) and 0x6 (lan2).
+
+Installation: the openwrt-arista installer (arista-field), from the
+vendor firmware 20.x or older. It keeps a backup of the NOR and both
+eMMC slots and writes six U-Boot variables once, so U-Boot boots
+OpenWrt from slot 0 and falls back to the vendor's boot when that
+fails. Vendor firmware 22.x ships a U-Boot that refuses unsigned
+kernels: downgrade to 20.x or older first.
+
+Tested in RAM on one unit (2026-12-07 to 12-22, vendor U-Boot
+2016.01-02766): both cards, all three bands, both Ethernet ports at
+1 Gbit/s, all twelve LEDs and the reset button.
+
+Assisted-by: Claude:claude-opus-5-5
+---
+ .../uboot-envtools/files/qualcommbe_ipq53xx   |  19 +
+ .../qualcommbe/dts/ipq5332-arista-o-435.dts   | 482 ++++++++++++++++++
+ target/linux/qualcommbe/image/ipq53xx.mk      |  13 +
+ .../ipq53xx/base-files/etc/board.d/01_leds    |  16 +
+ .../ipq53xx/base-files/etc/board.d/02_network |  15 +
+ .../etc/hotplug.d/firmware/11-ath12k-caldata  |  27 +
+ .../hotplug.d/ieee80211/12-arista-o-435-leds  |  28 +
+ .../base-files/lib/upgrade/platform.sh        |  31 ++
+ .../linux/qualcommbe/ipq53xx/config-default   |  14 +
+ 9 files changed, 645 insertions(+)
+ create mode 100644 package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
+ create mode 100644 target/linux/qualcommbe/dts/ipq5332-arista-o-435.dts
+ create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
+ create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network
+ create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/firmware/11-ath12k-caldata
+ create mode 100755 target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-435-leds
+ create mode 100644 target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh
+
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx b/package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
+new file mode 100644
+index 0000000000..0795bbbdce
+--- /dev/null
++++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
+@@ -0,0 +1,19 @@
++[ -e /etc/config/ubootenv ] && exit 0
++
++touch /etc/config/ubootenv
++
++. /lib/uboot-envtools.sh
++. /lib/functions.sh
++
++board=$(board_name)
++
++case "$board" in
++arista,o-435)
++	ubootenv_add_mtd "0:appsblenv" "0x0" "0x10000" "0x10000"
++	;;
++esac
++
++config_load ubootenv
++config_foreach ubootenv_add_app_config
++
++exit 0
+diff --git a/target/linux/qualcommbe/dts/ipq5332-arista-o-435.dts b/target/linux/qualcommbe/dts/ipq5332-arista-o-435.dts
+new file mode 100644
+index 0000000000..f2440bfdb0
+--- /dev/null
++++ b/target/linux/qualcommbe/dts/ipq5332-arista-o-435.dts
+@@ -0,0 +1,482 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++/*
++ * Arista O-435: outdoor Wi-Fi 7 access point, IPQ5332 with two QCN9224 cards
++ * (2.4 GHz on pcie0, 5 and 6 GHz on pcie1), 3 GiB RAM, 8 GB eMMC,
++ * 32 MiB SPI-NOR, two multi-gig Ethernet ports (Realtek RTL8251B family PHYs,
++ * PoE in on lan2), twelve status LEDs on a PCA9555 and a reset button.
++ *
++ * From the unit's stock device tree (Qualcomm's ipq5332-mi01.2 reference).
++ * OpenWrt runs from the vendor's eMMC slot 0 (0:HLOS and rootfs); slot 1
++ * keeps the vendor firmware. Left out: the RTC (pcf85263 at 0x51), the
++ * GNSS receiver (0x50), the second PCA9555 (0x27, use unknown) and the
++ * Bluetooth UART.
++ */
++
++/dts-v1/;
++
++#include <arm64/qcom/ipq5332.dtsi>
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/interrupt-controller/arm-gic.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	model = "Arista O-435";
++	compatible = "arista,o-435", "qcom,ipq5332";
++
++	aliases {
++		serial0 = &blsp1_uart0;
++		ethernet0 = &port1;
++		ethernet1 = &port2;
++		led-boot = &led_power_orange;
++		led-failsafe = &led_power_orange;
++		led-running = &led_power_green;
++		led-upgrade = &led_power_orange;
++	};
++
++	/* stock gpio-leds on the 0x26 expander: pin, stock trigger name (all active high) */
++	leds {
++		compatible = "gpio-leds";
++
++		led_power_orange: led-0 {	/* pin 12, pwr_r_led (orange); stock default on */
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&led_gpio 12 GPIO_ACTIVE_HIGH>;
++			default-state = "on";
++		};
++
++		led_power_green: led-1 {	/* pin 13, pwr_g_led */
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_POWER;
++			gpios = <&led_gpio 13 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-2 {	/* pin 10, 2g_r_led */
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&led_gpio 10 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-3 {	/* pin 11, 2g_g_led */
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_2GHZ;
++			gpios = <&led_gpio 11 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-4 {	/* pin 8, 5g_r_led */
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&led_gpio 8 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-5 {	/* pin 9, 5g_g_led */
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_5GHZ;
++			gpios = <&led_gpio 9 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-6 {	/* pin 4, 6g_r_led */
++			color = <LED_COLOR_ID_ORANGE>;
++			function = LED_FUNCTION_WLAN_6GHZ;
++			gpios = <&led_gpio 4 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-7 {	/* pin 5, 6g_g_led */
++			color = <LED_COLOR_ID_GREEN>;
++			function = LED_FUNCTION_WLAN_6GHZ;
++			gpios = <&led_gpio 5 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-8 {	/* pin 2, poe1_r_led */
++			color = <LED_COLOR_ID_ORANGE>;
++			function = "poe";
++			function-enumerator = <1>;
++			gpios = <&led_gpio 2 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-9 {	/* pin 3, poe1_g_led */
++			color = <LED_COLOR_ID_GREEN>;
++			function = "poe";
++			function-enumerator = <1>;
++			gpios = <&led_gpio 3 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-10 {	/* pin 0, poe2_r_led */
++			color = <LED_COLOR_ID_ORANGE>;
++			function = "poe";
++			function-enumerator = <2>;
++			gpios = <&led_gpio 0 GPIO_ACTIVE_HIGH>;
++		};
++
++		led-11 {	/* pin 1, poe2_g_led */
++			color = <LED_COLOR_ID_GREEN>;
++			function = "poe";
++			function-enumerator = <2>;
++			gpios = <&led_gpio 1 GPIO_ACTIVE_HIGH>;
++		};
++	};
++
++	/* stock gpio_keys "reset": gpio44, active high, bias-pull-down, debounce 60 ms */
++	keys {
++		compatible = "gpio-keys";
++		pinctrl-0 = <&button_pins>;
++		pinctrl-names = "default";
++
++		button-reset {
++			label = "reset";
++			gpios = <&tlmm 44 GPIO_ACTIVE_HIGH>;
++			linux,code = <KEY_RESTART>;
++			debounce-interval = <60>;
++		};
++	};
++
++	chosen {
++		/*
++		 * The root file system is the vendor's slot 0 on eMMC, whatever
++		 * bootargs U-Boot passes; fstools then finds rootfs_data on the
++		 * same disk.
++		 *
++		 * cma=256M: each QCN9224's firmware asks the host for its memory
++		 * in pieces of about 28 MiB.
++		 */
++		bootargs-append = " root=/dev/mmcblk0p3 rootwait cma=256M";
++		stdout-path = "serial0:115200n8";
++	};
++};
++
++&blsp1_uart0 {
++	pinctrl-0 = <&serial_0_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&sleep_clk {
++	clock-frequency = <32000>;
++};
++
++/* stock i2c@78b7000: QUP3 as I2C (the dtsi has it as spi@78b7000, left disabled) */
++&{/soc@0} {
++	blsp1_i2c2: i2c@78b7000 {
++		compatible = "qcom,i2c-qup-v2.2.1";
++		reg = <0x078b7000 0x600>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++		interrupts = <GIC_SPI 294 IRQ_TYPE_LEVEL_HIGH>;
++		clocks = <&gcc GCC_BLSP1_QUP3_I2C_APPS_CLK>,
++			 <&gcc GCC_BLSP1_AHB_CLK>;
++		clock-names = "core", "iface";
++		clock-frequency = <400000>;
++		dmas = <&blsp_dma 8>, <&blsp_dma 9>;
++		dma-names = "tx", "rx";
++		pinctrl-0 = <&i2c_2_pins>;
++		pinctrl-names = "default";
++		status = "okay";
++
++		led_gpio: gpio@26 {
++			compatible = "nxp,pca9555";
++			reg = <0x26>;
++			gpio-controller;
++			#gpio-cells = <2>;
++		};
++	};
++};
++
++&xo_board {
++	clock-frequency = <24000000>;
++};
++
++/* stock: two clause-45 PHYs, MDIO 3 (PPE port 1, lan1) and 7 (PPE port 2, lan2) */
++&mdio {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&mdio1_pins>;
++
++	phy3: ethernet-phy@3 {
++		compatible = "ethernet-phy-ieee802.3-c45";
++		reg = <3>;
++		reset-gpios = <&tlmm 22 GPIO_ACTIVE_LOW>;
++	};
++
++	phy7: ethernet-phy@7 {
++		compatible = "ethernet-phy-ieee802.3-c45";
++		reg = <7>;
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_LOW>;
++	};
++};
++
++&qcom_ppe {
++	status = "okay";
++
++	ethernet-ports {
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		port1: port@1 {
++			reg = <1>;
++			phy-mode = "usxgmii";
++			managed = "in-band-status";
++			label = "lan1";
++			phy-handle = <&phy3>;
++			pcs-handle = <&pcs0_ch0>;
++			nvmem-cells = <&macaddr_lan1>;
++			nvmem-cell-names = "mac-address";
++			clocks = <&nsscc NSS_CC_PORT1_MAC_CLK>,
++				 <&nsscc NSS_CC_PORT1_RX_CLK>,
++				 <&nsscc NSS_CC_PORT1_TX_CLK>;
++			clock-names = "mac", "rx", "tx";
++			resets = <&nsscc NSS_CC_PORT1_MAC_CLK_ARES>,
++				 <&nsscc NSS_CC_PORT1_RX_CLK_ARES>,
++				 <&nsscc NSS_CC_PORT1_TX_CLK_ARES>;
++			reset-names = "mac", "rx", "tx";
++		};
++
++		port2: port@2 {
++			reg = <2>;
++			phy-mode = "usxgmii";
++			managed = "in-band-status";
++			label = "lan2";
++			phy-handle = <&phy7>;
++			pcs-handle = <&pcs1_ch0>;
++			nvmem-cells = <&macaddr_lan2>;
++			nvmem-cell-names = "mac-address";
++			clocks = <&nsscc NSS_CC_PORT2_MAC_CLK>,
++				 <&nsscc NSS_CC_PORT2_RX_CLK>,
++				 <&nsscc NSS_CC_PORT2_TX_CLK>;
++			clock-names = "mac", "rx", "tx";
++			resets = <&nsscc NSS_CC_PORT2_MAC_CLK_ARES>,
++				 <&nsscc NSS_CC_PORT2_RX_CLK_ARES>,
++				 <&nsscc NSS_CC_PORT2_TX_CLK_ARES>;
++			reset-names = "mac", "rx", "tx";
++		};
++	};
++};
++
++&pcs0 {
++	status = "okay";
++};
++
++&pcs1 {
++	status = "okay";
++};
++
++/*
++ * stock pcie@20000000: x1, QCN9224 (17cb:1109), single-MAC; board data
++ * bdwlan.b0007, calibration in ART at 0x26800. The 2.4 GHz radio: its board
++ * data also advertises 5 and 6 GHz, and a 5 GHz scan crashes its firmware,
++ * so it is limited to 2.4 GHz.
++ */
++&pcie0 {
++	status = "okay";
++	perst-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_pins>;
++
++	pcie@0 {
++		device_type = "pci";
++		reg = <0x0 0x0 0x0 0x0 0x0>;
++		#address-cells = <3>;
++		#size-cells = <2>;
++		ranges;
++
++		wifi@0,0 {
++			compatible = "pci17cb,1109";
++			reg = <0x00010000 0 0 0 0>;
++			qcom,calibration-variant = "Arista-O-435-pcie0";
++			ieee80211-freq-limit = <2400000 2500000>;
++		};
++	};
++};
++
++&pcie0_phy {
++	status = "okay";
++};
++
++/*
++ * stock pcie@18000000: x2, QCN9224 (17cb:1109), dual-MAC; board data
++ * bdwlan.b1006, calibration in ART at 0x58800. Its OTP is unset, so ath12k
++ * needs qcom,split-phy: radio 0 is 5 GHz, radio 1 is 6 GHz.
++ */
++&pcie1 {
++	status = "okay";
++	num-lanes = <2>;
++	perst-gpios = <&tlmm 47 GPIO_ACTIVE_LOW>;
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie1_pins>;
++
++	pcie@0 {
++		device_type = "pci";
++		reg = <0x0 0x0 0x0 0x0 0x0>;
++		#address-cells = <3>;
++		#size-cells = <2>;
++		ranges;
++
++		wifi@0,0 {
++			compatible = "pci17cb,1109";
++			reg = <0x00010000 0 0 0 0>;
++			qcom,calibration-variant = "Arista-O-435-pcie1";
++			qcom,split-phy;
++		};
++	};
++};
++
++&pcie1_phy {
++	status = "okay";
++};
++
++/* stock: 7.28 GiB eMMC, HS200, 4-bit (gpio8-13) */
++&sdhc {
++	bus-width = <4>;
++	max-frequency = <192000000>;
++	mmc-ddr-1_8v;
++	mmc-hs200-1_8v;
++	non-removable;
++	pinctrl-0 = <&sdc_default_state>;
++	pinctrl-names = "default";
++	status = "okay";
++};
++
++&blsp1_spi0 {
++	pinctrl-0 = <&spi_0_data_clk_pins &spi_0_cs_pins>;
++	pinctrl-names = "default";
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";	/* Winbond W25Q256JW, 32 MiB */
++		reg = <0>;
++		spi-max-frequency = <50000000>;
++
++		/* stock smeminfo; only the U-Boot environment is writable */
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 { label = "0:SBL1"; reg = <0x0 0x80000>; read-only; };
++			partition@80000 { label = "0:MIBIB"; reg = <0x80000 0x10000>; read-only; };
++			partition@90000 { label = "0:BOOTCONFIG"; reg = <0x90000 0x10000>; read-only; };
++			partition@a0000 { label = "0:BOOTCONFIG_1"; reg = <0xa0000 0x10000>; read-only; };
++			partition@b0000 { label = "0:QSEE"; reg = <0xb0000 0x170000>; read-only; };
++			partition@220000 { label = "0:QSEE_1"; reg = <0x220000 0x170000>; read-only; };
++			partition@390000 { label = "0:DEVCFG"; reg = <0x390000 0x10000>; read-only; };
++			partition@3a0000 { label = "0:DEVCFG_1"; reg = <0x3a0000 0x10000>; read-only; };
++			partition@3b0000 { label = "0:TME"; reg = <0x3b0000 0x20000>; read-only; };
++			partition@3d0000 { label = "0:TME_1"; reg = <0x3d0000 0x20000>; read-only; };
++			partition@3f0000 { label = "0:CDT"; reg = <0x3f0000 0x10000>; read-only; };
++			partition@400000 { label = "0:CDT_1"; reg = <0x400000 0x10000>; read-only; };
++			partition@410000 { label = "0:appsblenv"; reg = <0x410000 0x10000>; };
++			partition@420000 { label = "0:APPSBL"; reg = <0x420000 0x100000>; read-only; };
++			partition@520000 { label = "0:APPSBL_1"; reg = <0x520000 0x100000>; read-only; };
++			partition@620000 {
++				label = "0:art";
++				reg = <0x620000 0x100000>;
++				read-only;
++
++				/* 0x0 = U-Boot ethaddr, 0x6 = eth1addr */
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_lan1: macaddr@0 {
++						reg = <0x0 0x6>;
++					};
++
++					macaddr_lan2: macaddr@6 {
++						reg = <0x6 0x6>;
++					};
++				};
++			};
++			partition@720000 { label = "CONFIG"; reg = <0x720000 0x400000>; read-only; };
++			partition@b20000 { label = "DEVCERT"; reg = <0xb20000 0x20000>; read-only; };
++			partition@b40000 { label = "SYS_DATA"; reg = <0xb40000 0x20000>; read-only; };
++			partition@b60000 { label = "RESERVED1"; reg = <0xb60000 0xa50000>; read-only; };
++			partition@15b0000 { label = "RESERVED2"; reg = <0x15b0000 0xa50000>; read-only; };
++		};
++	};
++};
++
++&tlmm {
++	mdio1_pins: mdio1-state {
++		mux_0 {
++			pins = "gpio27";
++			function = "mdc1";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		mux_1 {
++			pins = "gpio28";
++			function = "mdio1";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++	};
++
++	pcie0_pins: pci0-pinmux {
++		pins = "gpio38";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-up;
++		output-high;
++	};
++
++	pcie1_pins: pci1-pinmux {
++		pins = "gpio47";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-pull-up;
++		output-high;
++	};
++
++	spi_0_data_clk_pins: spi-0-data-clk-state {
++		pins = "gpio14", "gpio15", "gpio16";
++		function = "blsp0_spi";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	sdc_default_state: sdc-default-state {
++		clk-pins {
++			pins = "gpio13";
++			function = "sdc_clk";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		cmd-pins {
++			pins = "gpio12";
++			function = "sdc_cmd";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++
++		data-pins {
++			pins = "gpio8", "gpio9", "gpio10", "gpio11";
++			function = "sdc_data";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++	};
++
++	spi_0_cs_pins: spi-0-cs-state {
++		pins = "gpio17";
++		function = "blsp0_spi";
++		drive-strength = <2>;
++		bias-pull-up;
++	};
++
++	/* stock button_pins */
++	button_pins: button-state {
++		pins = "gpio44";
++		function = "gpio";
++		bias-pull-down;
++	};
++
++	/* stock i2c-1-pinmux */
++	i2c_2_pins: i2c-2-state {
++		pins = "gpio43", "gpio45";
++		function = "blsp2_i2c0";
++		drive-strength = <8>;
++		bias-pull-up;
++	};
++};
+diff --git a/target/linux/qualcommbe/image/ipq53xx.mk b/target/linux/qualcommbe/image/ipq53xx.mk
+index 81bf175473..704a2590b0 100644
+--- a/target/linux/qualcommbe/image/ipq53xx.mk
++++ b/target/linux/qualcommbe/image/ipq53xx.mk
+@@ -21,3 +21,16 @@ define Build/fit-inline-rootfs
+ 	[ "$$(( $$rootfs_offset % 4096 ))" -eq 0 ] || { echo "SquashFS is misaligned in $@"; exit 1; }; \
+ 	rm -f $@.dtb $@.kernel
+ endef
++
++define Device/arista_o-435
++	$(call Device/FitImage)
++	$(call Device/EmmcImage)
++	DEVICE_VENDOR := Arista
++	DEVICE_MODEL := O-435
++	DEVICE_DTS := ipq5332-arista-o-435
++	SOC := ipq5332
++	DEVICE_PACKAGES := ath12k-firmware-qcn9274 f2fsck \
++		ipq-wifi-arista_o-435 kmod-ath12k kmod-gpio-pca953x \
++		kmod-phy-realtek mkf2fs rtl826x-firmware
++endef
++TARGET_DEVICES += arista_o-435
+diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
+new file mode 100755
+index 0000000000..dfee40447b
+--- /dev/null
++++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/01_leds
+@@ -0,0 +1,16 @@
++#!/bin/sh
++
++. /lib/functions/uci-defaults.sh
++
++board_config_update
++
++case "$(board_name)" in
++arista,o-435)
++	ucidef_set_led_netdev "lan1" "LAN1" "green:poe-1" "lan1" "link"
++	ucidef_set_led_netdev "lan2" "LAN2" "green:poe-2" "lan2" "link"
++	;;
++esac
++
++board_config_flush
++
++exit 0
+diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network
+new file mode 100755
+index 0000000000..6482b3ee79
+--- /dev/null
++++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/board.d/02_network
+@@ -0,0 +1,15 @@
++#!/bin/sh
++
++. /lib/functions/uci-defaults.sh
++
++board_config_update
++
++case "$(board_name)" in
++arista,o-435)
++	ucidef_set_interface_lan "lan1 lan2" "dhcp"
++	;;
++esac
++
++board_config_flush
++
++exit 0
+diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/firmware/11-ath12k-caldata b/target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/firmware/11-ath12k-caldata
+new file mode 100755
+index 0000000000..c1fdddec98
+--- /dev/null
++++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/firmware/11-ath12k-caldata
+@@ -0,0 +1,27 @@
++#!/bin/sh
++
++[ -e /lib/firmware/$FIRMWARE ] && exit 0
++
++. /lib/functions/caldata.sh
++
++board=$(board_name)
++
++case "$FIRMWARE" in
++"ath12k/QCN9274/hw2.0/cal-pci-0000:01:00.0.bin")
++	case "$board" in
++	arista,o-435)
++		caldata_extract "0:art" 0x26800 0x2d000
++		;;
++	esac
++	;;
++"ath12k/QCN9274/hw2.0/cal-pci-0001:01:00.0.bin")
++	case "$board" in
++	arista,o-435)
++		caldata_extract "0:art" 0x58800 0x2d000
++		;;
++	esac
++	;;
++*)
++	exit 1
++	;;
++esac
+diff --git a/target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-435-leds b/target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-435-leds
+new file mode 100755
+index 0000000000..ae289bba75
+--- /dev/null
++++ b/target/linux/qualcommbe/ipq53xx/base-files/etc/hotplug.d/ieee80211/12-arista-o-435-leds
+@@ -0,0 +1,28 @@
++#!/bin/sh
++# Arista O-435: each radio LED follows its card, found by device path.
++# The two cards register in either order, so their phy numbers cannot name
++# them. The card on PCIe domain 0 is the 2.4 GHz radio; the card on domain 1
++# carries the 5 and 6 GHz radios in one wiphy, so both of those LEDs follow
++# it. "phyNradio" lights the LED while the radio is enabled.
++
++[ "$ACTION" = add ] || exit 0
++
++. /lib/functions.sh
++
++[ "$(board_name)" = arista,o-435 ] || exit 0
++
++case "$(readlink "/sys/class/ieee80211/$DEVICENAME/device")" in
++*/0000:01:00.0)
++	leds="green:wlan-2ghz"
++	;;
++*/0001:01:00.0)
++	leds="green:wlan-5ghz green:wlan-6ghz"
++	;;
++*)
++	exit 0
++	;;
++esac
++
++for led in $leds; do
++	echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
++done
+diff --git a/target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh
+new file mode 100644
+index 0000000000..ab5398f2c0
+--- /dev/null
++++ b/target/linux/qualcommbe/ipq53xx/base-files/lib/upgrade/platform.sh
+@@ -0,0 +1,31 @@
++PART_NAME=firmware
++REQUIRE_IMAGE_METADATA=1
++
++RAMFS_COPY_BIN='fw_printenv fw_setenv head'
++RAMFS_COPY_DATA='/etc/fw_env.config /var/lock/fw_printenv.lock'
++
++platform_check_image() {
++	return 0
++}
++
++platform_do_upgrade() {
++	case "$(board_name)" in
++	arista,o-435)
++		CI_KERNPART="0:HLOS"
++		CI_ROOTPART="rootfs"
++		CI_DATAPART="rootfs_data"
++		emmc_do_upgrade "$1"
++		;;
++	*)
++		default_do_upgrade "$1"
++		;;
++	esac
++}
++
++platform_copy_config() {
++	case "$(board_name)" in
++	arista,o-435)
++		emmc_copy_config
++		;;
++	esac
++}
+diff --git a/target/linux/qualcommbe/ipq53xx/config-default b/target/linux/qualcommbe/ipq53xx/config-default
+index 3292dcdef6..cb74b73697 100644
+--- a/target/linux/qualcommbe/ipq53xx/config-default
++++ b/target/linux/qualcommbe/ipq53xx/config-default
+@@ -1,7 +1,21 @@
+ CONFIG_AQUANTIA_PHY=y
+ CONFIG_ARM_PSCI_CPUIDLE_DOMAIN=y
++CONFIG_CMA=y
++CONFIG_CMA_ALIGNMENT=8
++CONFIG_CMA_AREAS=7
++# CONFIG_CMA_DEBUGFS is not set
++CONFIG_CMA_SIZE_MBYTES=0
++# CONFIG_CMA_SIZE_SEL_MAX is not set
++CONFIG_CMA_SIZE_SEL_MBYTES=y
++# CONFIG_CMA_SIZE_SEL_MIN is not set
++# CONFIG_CMA_SIZE_SEL_PERCENTAGE is not set
++# CONFIG_CMA_SYSFS is not set
++CONFIG_DMA_CMA=y
++# CONFIG_DMA_NUMA_CMA is not set
+ CONFIG_DT_IDLE_GENPD=y
+ CONFIG_F2FS_FS=y
++CONFIG_GPIO_PCA953X=y
++CONFIG_GPIO_PCA953X_IRQ=y
+ CONFIG_GRO_CELLS=y
+ CONFIG_INTERCONNECT_QCOM=y
+ # CONFIG_INTERCONNECT_QCOM_MSM8909 is not set
+-- 
+2.43.0
+
