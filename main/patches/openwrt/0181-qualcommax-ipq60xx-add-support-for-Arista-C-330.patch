@@ -1,8 +1,84 @@
+From 5b30eb45224dbb6693f2c65a3a762f373ed17001 Mon Sep 17 00:00:00 2001
+From: yoitszigi <8601173+yoitszigi@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 21:36:25 -0600
+Subject: [PATCH] qualcommax: ipq60xx: add support for Arista C-330
+
+A Wi-Fi 6E ceiling access point: IPQ6010 with 2.4 and 5 GHz radios, two
+QCN9074 6 GHz cards behind a PCIe switch, two QCA8081 Ethernet ports,
+32 MiB SPI NOR, an eMMC, 2 GiB RAM and an nRF52833 Bluetooth LE
+controller.
+
+OpenWrt takes the stock firmware's slot 0, with the kernel in NOR and
+the root in the eMMC, as on the Arista W-318. Slot 1 keeps the stock
+system.
+
+The base of this support ran on a unit. These parts have not been run on
+one yet: the radio LEDs' hotplug script, attaching the Bluetooth
+controller, the 5 GHz frequency limit, and leaving a txpower that is
+already set alone.
+
+Known limits: both Ethernet ports run at up to 1 Gbit/s, and both 6 GHz
+cards use the first card's board data.
+---
+ .../uboot-envtools/files/qualcommax_ipq60xx   |   1 +
+ package/firmware/ipq-wifi/Makefile            |   2 +
+ target/linux/qualcommax/dts/ipq6010-c-330.dts | 526 ++++++++++++++++++
+ target/linux/qualcommax/image/ipq60xx.mk      |  14 +
+ .../ipq60xx/base-files/etc/board.d/01_leds    |   4 +
+ .../ipq60xx/base-files/etc/board.d/02_network |   3 +
+ .../hotplug.d/firmware/12-arista-c330-qcn-cal |  33 ++
+ .../firmware/13-arista-c330-board-data        | 151 +++++
+ .../hotplug.d/ieee80211/12-arista-c-330-leds  |  29 +
+ .../etc/init.d/arista-c330-board-data         |  29 +
+ .../base-files/etc/uci-defaults/03_bluetooth  |   6 +-
+ .../uci-defaults/99-arista-c330-6g-txpower    |  47 ++
+ .../base-files/lib/upgrade/platform.sh        |  12 +
+ 13 files changed, 856 insertions(+), 1 deletion(-)
+ create mode 100644 target/linux/qualcommax/dts/ipq6010-c-330.dts
+ create mode 100755 target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal
+ create mode 100755 target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data
+ create mode 100755 target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-330-leds
+ create mode 100755 target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data
+ create mode 100755 target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower
+
+diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
+index 2e4b5f754ca..b0bf8437df0 100644
+--- a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
++++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
+@@ -17,6 +17,7 @@ case "$board" in
+ 8devices,mango-dvk|\
+ 8devices,mango-dvk-sfp|\
+ arista,c-200|\
++arista,c-330|\
+ arista,w-318|\
+ cambiumnetworks,xe3-4)
+ 	ubootenv_add_mtd "0:APPSBLENV" "0x0" "0x10000" "0x10000"
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+index 202146dc0c2..8b80861d05e 100644
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -35,6 +35,7 @@ ALLWIFIBOARDS:= \
+ 	arista_c-200 \
+ 	arista_c-230 \
+ 	arista_c-260 \
++	arista_c-330 \
+ 	arista_c-360 \
+ 	arista_c-460 \
+ 	arista_o-105 \
+@@ -265,6 +266,7 @@ $(eval $(call generate-ipq-wifi-package,arcadyan_aw1000,Arcadyan AW1000))
+ $(eval $(call generate-ipq-wifi-package,arista_c-200,Arista C-200))
+ $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
+ $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
++$(eval $(call generate-ipq-wifi-package,arista_c-330,Arista C-330))
+ $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
+ $(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
+ $(eval $(call generate-ipq-wifi-package,arista_o-105,Arista O-105))
 diff --git a/target/linux/qualcommax/dts/ipq6010-c-330.dts b/target/linux/qualcommax/dts/ipq6010-c-330.dts
 new file mode 100644
+index 00000000000..34b85acc502
 --- /dev/null
 +++ b/target/linux/qualcommax/dts/ipq6010-c-330.dts
-@@ -0,0 +1,531 @@
+@@ -0,0 +1,526 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 +
 +/dts-v1/;
@@ -286,16 +362,13 @@ new file mode 100644
 +					};
 +
 +					/*
-+					 * Calibration offsets copied from the
-+					 * W-318 (same 0:ART layout family);
-+					 * verify against this unit's 0:ART.
++					 * The two 6 GHz cards' calibration, at
++					 * 0x26800 and 0x4c000, is loaded from
++					 * user space: the cards are behind a
++					 * PCIe switch not described here yet.
 +					 */
 +					caldata_ipq6018: calibration@1000 {
 +						reg = <0x1000 0x10000>;
-+					};
-+
-+					caldata_qcn9074: calibration@26800 {
-+						reg = <0x26800 0x20000>;
 +					};
 +				};
 +			};
@@ -381,18 +454,10 @@ new file mode 100644
 +	status = "okay";
 +	perst-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
 +
-+	pcie@0 {
-+		/* QCN9074-class 6 GHz radio (stock cnss-qcn9000) */
-+		wifi@0,0 {
-+			compatible = "pci17cb,1104";
-+			reg = <0x00010000 0 0 0 0>;
-+
-+			qcom,ath11k-fw-memory-mode = <0>;
-+			qcom,ath11k-calibration-variant = "Arista-C330";
-+			nvmem-cells = <&caldata_qcn9074>;
-+			nvmem-cell-names = "calibration";
-+		};
-+	};
++	/*
++	 * A PCIe switch, with the two QCN9074 6 GHz cards behind it at
++	 * 0000:03:00.0 and 0000:04:00.0.
++	 */
 +};
 +
 +&pcie_phy {
@@ -533,9 +598,70 @@ new file mode 100644
 +	qcom,ath11k-calibration-variant = "Arista-C330";
 +	nvmem-cells = <&caldata_ipq6018>;
 +	nvmem-cell-names = "calibration";
++
++	/*
++	 * 5 GHz up to channel 165 (5825 MHz), as on the W-318, until the
++	 * C-330's own certification is known to go further.
++	 */
++	ieee80211-freq-limit = <2402000 2482000>, <5170000 5835000>;
 +};
+diff --git a/target/linux/qualcommax/image/ipq60xx.mk b/target/linux/qualcommax/image/ipq60xx.mk
+index 82d6741ba1c..8f23027e6db 100644
+--- a/target/linux/qualcommax/image/ipq60xx.mk
++++ b/target/linux/qualcommax/image/ipq60xx.mk
+@@ -92,6 +92,20 @@ define Device/arista_w-318
+ endef
+ TARGET_DEVICES += arista_w-318
+ 
++define Device/arista_c-330
++	$(call Device/FitImage)
++	DEVICE_VENDOR := Arista
++	DEVICE_MODEL := C-330
++	DEVICE_DTS_CONFIG := config@cp01-c5
++	SOC := ipq6010
++	KERNEL_SIZE := 8192k
++	DEVICE_PACKAGES := ipq-wifi-arista_c-330 kmod-ath11k-pci ath11k-firmware-qcn9074 \
++		kmod-fs-f2fs f2fs-tools bluetooth-uart \
++		squashfs-tools-unsquashfs
++	SUPPORTED_DEVICES += arista,c330
++endef
++TARGET_DEVICES += arista_c-330
++
+ define Device/cambiumnetworks_xe3-4
+ 	$(call Device/FitImage)
+ 	$(call Device/UbiFit)
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
+index 9812f40b7c6..535842bf3ba 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
+@@ -13,6 +13,10 @@ arista,c-200)
+ arista,w-318)
+ 	ucidef_set_led_netdev "uplink" "UPLINK" "green:uplink" "uplink" "link"
+ 	;;
++arista,c-330)
++	ucidef_set_led_netdev "lan1" "LAN1" "green:lan-0" "lan1" "link tx rx"
++	ucidef_set_led_netdev "lan2" "LAN2" "green:lan-1" "lan2" "link tx rx"
++	;;
+ linksys,mr7350)
+ 	ucidef_set_led_netdev "lan1-port-link" "LAN1-PORT-LINK" "90000.mdio-1:00:green:lan" "lan1" "link_10 link_100 link_1000"
+ 	ucidef_set_led_netdev "lan1-port-traffic" "LAN1-PORT-TRAFFIC" "90000.mdio-1:00:orange:lan" "lan1" "tx rx link_10 link_100 link_1000"
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
+index fe0253ff4f2..8f0c595a828 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
+@@ -26,6 +26,9 @@ ipq60xx_setup_interfaces()
+ 	arista,w-318)
+ 		ucidef_set_interface_lan "uplink lan1 lan2 lan3" "dhcp"
+ 		;;
++	arista,c-330)
++		ucidef_set_interface_lan "lan1 lan2" "dhcp"
++		;;
+ 	mikrotik,chateau-5g-r17-ax)
+ 		# No dedicated WAN port, the uplink is the RG650E modem.
+ 		ucidef_set_interface_lan "lan1 lan2 lan3 lan4 lan5"
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal
 new file mode 100755
+index 00000000000..956bf9e60a4
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/12-arista-c330-qcn-cal
 @@ -0,0 +1,33 @@
@@ -574,9 +700,10 @@ new file mode 100755
 +fi
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data
 new file mode 100755
+index 00000000000..390c3f31af1
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/firmware/13-arista-c330-board-data
-@@ -0,0 +1,150 @@
+@@ -0,0 +1,151 @@
 +#!/bin/sh
 +#
 +# Arista C-330: the board data of the IPQ6010's radios and of the QCN9000
@@ -586,9 +713,10 @@ new file mode 100755
 +# Like the W-318 (see 13-arista-w318-board-data), with the C-330's own values:
 +# its internal radios use /lib/boarddata/radio12/<group>/bdwlan.b32 and its
 +# card uses /lib/boarddata/radio3/<group>/bdwlan.ba9 (per group, unlike the
-+# W-318's mostly-shared card file). The C-330 also carries a second QCN9000
-+# card (radio4, bdwlan.baa, 0:ART cal at 0x4c000); OpenWrt's IPQ6018 has only
-+# one PCIe controller upstream, so that second card is not wired here.
++# W-318's mostly-shared card file). Arista gives the second card a file of its
++# own (radio4, bdwlan.baa). Here both cards still get the first card's: ath11k
++# asks for one board-2.bin for both, and only a device-tree node for each card,
++# behind the PCIe switch, can tell them apart.
 +#
 +# Arista copies the set that matches the country in at every boot
 +# (link_board_data in /etc/country_map.cfg); FCC_CE where the country has no
@@ -727,8 +855,44 @@ new file mode 100755
 +else
 +	logger -t arista-c330-board-data "no board data for $FIRMWARE in the Arista system"
 +fi
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-330-leds b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-330-leds
+new file mode 100755
+index 00000000000..96a2d7bbf86
+--- /dev/null
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/hotplug.d/ieee80211/12-arista-c-330-leds
+@@ -0,0 +1,29 @@
++#!/bin/sh
++# Arista C-330: each radio LED follows its radio, found by device path.
++# Phy numbers follow the order the radios were first found in. 2.4 and 5 are
++# the IPQ6010's radios; 6 is the first of the two QCN9074 cards behind the
++# PCIe switch. "phyNradio" lights the LED while the radio is enabled.
++
++[ "$ACTION" = add ] || exit 0
++
++. /lib/functions.sh
++
++[ "$(board_name)" = arista,c-330 ] || exit 0
++
++case "$(readlink "/sys/class/ieee80211/$DEVICENAME/device")" in
++*/c000000.wifi)
++	if iw phy "$DEVICENAME" info | grep -q "Band 1:"; then
++		led=green:wlan-2ghz
++	else
++		led=green:wlan-5ghz
++	fi
++	;;
++*/0000:03:00.0)
++	led=green:wlan-6ghz
++	;;
++*)
++	exit 0
++	;;
++esac
++
++echo "${DEVICENAME}radio" > "/sys/class/leds/$led/trigger"
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data b/target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data
 new file mode 100755
+index 00000000000..60c552e54e0
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq60xx/base-files/etc/init.d/arista-c330-board-data
 @@ -0,0 +1,29 @@
@@ -761,11 +925,29 @@ new file mode 100755
 +	case "$(board_name)" in arista,c330|arista,c-330) ;; *) return 0 ;; esac
 +	refresh
 +}
+diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/03_bluetooth b/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/03_bluetooth
+index 21320f08075..49d6f5d4f0d 100644
+--- a/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/03_bluetooth
++++ b/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/03_bluetooth
+@@ -2,7 +2,11 @@
+ 
+ . /lib/functions.sh
+ 
+-[ "$(board_name)" = "arista,w-318" ] || exit 0
++case "$(board_name)" in
++arista,c-330|\
++arista,w-318) ;;
++*) exit 0 ;;
++esac
+ [ "$(uci -q get bluetooth-uart.main)" = "uart" ] || exit 0
+ 
+ # Preserve an already configured UART, including a disabled one.
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower b/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower
 new file mode 100755
+index 00000000000..467793db1cb
 --- /dev/null
 +++ b/target/linux/qualcommax/ipq60xx/base-files/etc/uci-defaults/99-arista-c330-6g-txpower
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,47 @@
 +#!/bin/sh
 +# Arista C-330: cap the 6 GHz radios' TX power.
 +#
@@ -775,7 +957,9 @@ new file mode 100755
 +# Mbit/s) while the upload, which the AP only receives, runs full speed. Held
 +# to ~10 dBm the amplifier stays linear and TX reaches HE-MCS 9-11. The board
 +# data (bdwlan.ba9, shared byte-for-byte by both cards) carries no backoff
-+# table that would do this, so it is set here as a wireless default.
++# table that would do this, so it is set here as a wireless default. A txpower
++# that is already set is the user's and stays: this script runs again after
++# every sysupgrade that keeps the settings.
 +#
 +# A uci-default that cannot do its work yet returns non-zero so the boot runner
 +# keeps it for the next boot (it is removed only on success): on a first boot
@@ -783,7 +967,7 @@ new file mode 100755
 +# The C-330 has two QCN9074 6 GHz cards (radio2 and radio3); the second sits
 +# behind a PCIe switch and can be added to the wireless config a boot after the
 +# first. So this caps whichever 6 GHz radios are present now, but only finishes
-+# (and is removed) once both are capped -- a first boot that sees just one caps
++# (and is removed) once both have one -- a first boot that sees just one caps
 +# it, then runs again next boot to catch the other.
 +
 +. /lib/functions.sh
@@ -794,11 +978,13 @@ new file mode 100755
 +
 +n6=0
 +cap_6g() {
-+	local dev="$1" band
++	local dev="$1" band txpower
 +	config_get band "$dev" band
 +	[ "$band" = "6g" ] || return 0
-+	uci set wireless."$dev".txpower='10'
 +	n6=$((n6 + 1))
++	config_get txpower "$dev" txpower
++	[ -n "$txpower" ] && return 0
++	uci set wireless."$dev".txpower='10'
 +}
 +
 +config_load wireless
@@ -806,70 +992,14 @@ new file mode 100755
 +
 +# Commit whatever 6 GHz radios are present now (partial progress is kept)...
 +[ "$n6" -ge 1 ] && uci commit wireless
-+# ...but only succeed, and let the boot runner remove this, once both are capped.
++# ...but only succeed, and let the boot runner remove this, once both have one.
 +[ "$n6" -ge 2 ] || exit 1
 +exit 0
-diff --git a/target/linux/qualcommax/image/ipq60xx.mk b/target/linux/qualcommax/image/ipq60xx.mk
---- a/target/linux/qualcommax/image/ipq60xx.mk
-+++ b/target/linux/qualcommax/image/ipq60xx.mk
-@@ -92,6 +92,20 @@
- endef
- TARGET_DEVICES += arista_w-318
- 
-+define Device/arista_c-330
-+	$(call Device/FitImage)
-+	DEVICE_VENDOR := Arista
-+	DEVICE_MODEL := C-330
-+	DEVICE_DTS_CONFIG := config@cp01-c5
-+	SOC := ipq6010
-+	KERNEL_SIZE := 8192k
-+	DEVICE_PACKAGES := ipq-wifi-arista_c-330 kmod-ath11k-pci ath11k-firmware-qcn9074 \
-+		kmod-fs-f2fs f2fs-tools bluetooth-uart \
-+		squashfs-tools-unsquashfs
-+	SUPPORTED_DEVICES += arista,c330
-+endef
-+TARGET_DEVICES += arista_c-330
-+
- define Device/cambiumnetworks_xe3-4
- 	$(call Device/FitImage)
- 	$(call Device/UbiFit)
-diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
---- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
-+++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/01_leds
-@@ -12,6 +12,16 @@
- 	;;
- arista,w-318)
- 	ucidef_set_led_netdev "uplink" "UPLINK" "green:uplink" "uplink" "link"
-+	;;
-+arista,c-330)
-+	ucidef_set_led_netdev "lan1" "LAN1" "green:lan-0" "lan1" "link tx rx"
-+	ucidef_set_led_netdev "lan2" "LAN2" "green:lan-1" "lan2" "link tx rx"
-+	# WLAN activity per band; phy order is fixed by the DTS (phy0 5 GHz,
-+	# phy1 2.4 GHz, phy2/phy3 the two 6 GHz cards). The 6 GHz LED follows
-+	# the first card.
-+	ucidef_set_led_netdev "wlan2g" "WLAN2G" "green:wlan-2ghz" "phy1-ap0" "link tx rx"
-+	ucidef_set_led_netdev "wlan5g" "WLAN5G" "green:wlan-5ghz" "phy0-ap0" "link tx rx"
-+	ucidef_set_led_netdev "wlan6g" "WLAN6G" "green:wlan-6ghz" "phy2-ap0" "link tx rx"
- 	;;
- linksys,mr7350)
- 	ucidef_set_led_netdev "lan1-port-link" "LAN1-PORT-LINK" "90000.mdio-1:00:green:lan" "lan1" "link_10 link_100 link_1000"
-diff --git a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
---- a/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
-+++ b/target/linux/qualcommax/ipq60xx/base-files/etc/board.d/02_network
-@@ -25,6 +25,9 @@
- 		;;
- 	arista,w-318)
- 		ucidef_set_interface_lan "uplink lan1 lan2 lan3" "dhcp"
-+		;;
-+	arista,c-330)
-+		ucidef_set_interface_lan "lan1 lan2" "dhcp"
- 		;;
- 	mikrotik,chateau-5g-r17-ax)
- 		# No dedicated WAN port, the uplink is the RG650E modem.
 diff --git a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
+index 191e59ae135..ee491a00c19 100644
 --- a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
 +++ b/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh
-@@ -242,6 +242,17 @@
+@@ -242,6 +242,17 @@ platform_do_upgrade() {
  		emmc_do_upgrade "$1"
  		tar xf "$1" "${dir}kernel" -O | mtd write - "$hlos"
  		;;
@@ -887,7 +1017,7 @@ diff --git a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh 
  	cambiumnetworks,xe3-4)
  		fw_setenv bootcount 0
  		nand_do_upgrade "$1"
-@@ -323,6 +334,7 @@
+@@ -323,6 +334,7 @@ platform_do_upgrade() {
  
  platform_copy_config() {
  	case "$(board_name)" in
@@ -895,33 +1025,6 @@ diff --git a/target/linux/qualcommax/ipq60xx/base-files/lib/upgrade/platform.sh 
  	arista,w-318|\
  	jdcloud,re-cs-02|\
  	jdcloud,re-cs-07|\
-diff --git a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
---- a/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
-+++ b/package/boot/uboot-tools/uboot-envtools/files/qualcommax_ipq60xx
-@@ -17,6 +17,7 @@
- 8devices,mango-dvk|\
- 8devices,mango-dvk-sfp|\
- arista,c-200|\
-+arista,c-330|\
- arista,w-318|\
- cambiumnetworks,xe3-4)
- 	ubootenv_add_mtd "0:APPSBLENV" "0x0" "0x10000" "0x10000"
-diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
---- a/package/firmware/ipq-wifi/Makefile
-+++ b/package/firmware/ipq-wifi/Makefile
-@@ -35,6 +35,7 @@
- 	arista_c-200 \
- 	arista_c-230 \
- 	arista_c-260 \
-+	arista_c-330 \
- 	arista_c-360 \
- 	arista_c-460 \
- 	arista_o-105 \
-@@ -265,6 +266,7 @@
- $(eval $(call generate-ipq-wifi-package,arista_c-200,Arista C-200))
- $(eval $(call generate-ipq-wifi-package,arista_c-230,Arista C-230))
- $(eval $(call generate-ipq-wifi-package,arista_c-260,Arista C-260))
-+$(eval $(call generate-ipq-wifi-package,arista_c-330,Arista C-330))
- $(eval $(call generate-ipq-wifi-package,arista_c-360,Arista C-360))
- $(eval $(call generate-ipq-wifi-package,arista_c-460,Arista C-460))
- $(eval $(call generate-ipq-wifi-package,arista_o-105,Arista O-105))
+-- 
+2.43.0
+

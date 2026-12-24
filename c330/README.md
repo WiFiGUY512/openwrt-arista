@@ -2,7 +2,7 @@
 
 A Wi-Fi 6E ceiling access point: a Qualcomm IPQ6010 (the W-318's SoC) with
 its own 2.4 GHz and 5 GHz radios (2x2 each) and two QCN9074 6 GHz cards on
-PCIe (behind a PCIe switch), two 2.5 GbE LAN ports, 32 MiB SPI NOR, an eMMC
+PCIe (behind a PCIe switch), two LAN ports (2.5 GbE hardware, 1 Gb/s for now), 32 MiB SPI NOR, an eMMC
 and 2 GiB RAM. Installing in [INSTALL.md](INSTALL.md). Main track only
 (`main/build-main.sh ipq60xx`, with the W-318 and C-200): there is no 25.12
 image.
@@ -26,16 +26,21 @@ Seen on one unit (2026-12-11/13) unless marked otherwise.
   `0000:03:00.0` and `0000:04:00.0`; the device-tree `nvmem-cells` never reach
   them, so each card's calibration is sliced from `0:ART` into its own
   `cal-pci-*.bin` at boot (`0x26800` and `0x4c000`), and its board data is
-  taken from Arista's system in eMMC slot 1. On a unit: access points on 2.4,
+  taken from Arista's system in eMMC slot 1. Both cards use the first card's
+  board data; Arista gives the second one a file of its own. On a unit: access points on 2.4,
   5 and both 6 GHz radios, the 6 GHz on WPA3-SAE (hostapd requires it there).
 - **Ethernet.** The two external QCA8081 PHYs (MDIO 0x10 on uniphy0 -> switch
-  port 1, MDIO 0x14 on uniphy1 -> port 5) are `lan1` and `lan2` (2.5 GbE each),
-  in `br-lan` with DHCP; there is no WAN. On a unit: a LAN port up and the AP
+  port 1, MDIO 0x14 on uniphy1 -> port 5) are `lan2` and `lan1`, both set up
+  as SGMII, so 1 Gb/s at most, in `br-lan` with DHCP; there is no WAN. On a unit: a LAN port up and the AP
   taking a DHCP lease, LuCI reachable (at 1 Gb/s to a gigabit switch).
 - **LEDs.** Twelve (power, LAN x2, WLAN 2.4/5/6 GHz; a green and a red each):
-  the green LAN and WLAN LEDs follow their port or radio by netdev trigger
-  (phy0 5 GHz, phy1 2.4 GHz, phy2/phy3 the two 6 GHz cards; the 6 GHz LED
-  follows the first card, `phy2-ap0`).
+  the green LAN LEDs follow their port, and each green WLAN LED is lit while
+  its radio is enabled (6 GHz: the first card). The WLAN part has not run on
+  a unit in this form.
+- **5 GHz** stops at channel 165, as on the W-318, until the C-330's own
+  certification is known to go further.
+- **Bluetooth.** The nRF52833 controller is attached as `hci0` and powered on
+  at boot, as on the W-318. Not yet run on a unit.
 
 ## 6 GHz throughput
 
@@ -44,7 +49,10 @@ The two QCN9074 6 GHz cards' power amplifiers compress well below the 17 dBm
 above HE-MCS 4 (about 200 Mbit/s down) even at close range. The port's
 first-boot `uci-default` caps both 6 GHz radios' transmit power to 10 dBm,
 where they reach HE-MCS 9-11; it waits for both cards (the second enumerates
-late, behind the switch) before it removes itself.
+late, behind the switch) before it removes itself. A `txpower` you have set
+yourself is left alone. The cap may turn out not to be needed: the boot option
+`ath11k.lpi_tx_chain_limit=1` and the second card's own board data are still to
+be tried.
 
 ## Upstream
 
