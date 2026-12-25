@@ -46,7 +46,7 @@ system) on 2026-10-22, MAC 30:86:2d:73:b6:6f.
 ## Bluetooth: CSR8811
 
 On `blsp1_uart3` (GPIO 46-49, RTS/CTS); its enable is GPIO 51 (Arista's
-`ble_ctrl_func`). The C-260's PS keys file works. Arista's C-230 system of
+`ble_ctrl_func`). The C-260's settings (PS keys) work. Arista's C-230 system of
 2020 never starts it.
 
 ## LEDs

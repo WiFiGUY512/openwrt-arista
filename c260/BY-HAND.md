@@ -88,7 +88,7 @@ First check that Arista runs from slot 1: on the AP, `fw_printenv pri` must
 print `pri=1`. With `pri=0`, the Arista system that runs is in slot 0 (Arista
 upgrades into its spare slot and switches to it), and slot 1 holds an older
 one, or none: writing slot 0 would erase the one that runs, and OpenWrt
-takes its board data, PS keys and fallback from slot 1. Go on only if that
+takes its board data and fallback from slot 1. Go on only if that
 is what you want.
 
 ```

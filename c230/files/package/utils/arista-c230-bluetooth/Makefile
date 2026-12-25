@@ -3,7 +3,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=arista-c230-bluetooth
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_LICENSE:=GPL-2.0-or-later
 
 include $(INCLUDE_DIR)/package.mk
@@ -18,12 +18,14 @@ define Package/arista-c230-bluetooth
 endef
 
 define Package/arista-c230-bluetooth/description
-  Starts the Arista C-230's CSR8811 Bluetooth controller as on the C-260:
-  its PS keys (ROM patches, UART settings, BD address) are loaded into the
-  chip's RAM over BCSP, then it runs as an H4 controller (hci0) for BlueZ.
-  The PS keys are copied from the unit's Arista system in NAND slot 1 the
-  first time, where it has them; otherwise they go in /lib/firmware by hand.
-  Either way sysupgrade keeps them.
+  Starts the Arista C-230's CSR8811 Bluetooth controller: its PS keys are
+  loaded into the chip's RAM over BCSP, then it runs as an H4 controller
+  (hci0) for BlueZ. The board's settings are this package's own file.
+  Qualcomm's patch bundle for the chip's ROM (pb-207 revision 8, which
+  makes it Bluetooth 4.2) is not in the package: it is fetched once from a
+  public source tree, checked against its SHA-256 and kept across
+  sysupgrades; without it the chip runs its ROM firmware (Bluetooth 4.1).
+  Nothing is taken from Arista's system.
 endef
 
 define Build/Compile
@@ -33,6 +35,8 @@ define Package/arista-c230-bluetooth/install
 	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/arista-c230-bluetooth $(1)/usr/sbin/arista-c230-bluetooth
 	$(INSTALL_BIN) ./files/arista-c230-bluetooth.init $(1)/etc/init.d/arista-c230-bluetooth
+	$(INSTALL_DIR) $(1)/usr/share/arista-c230-bluetooth
+	$(INSTALL_DATA) ./files/settings.psr $(1)/usr/share/arista-c230-bluetooth/settings.psr
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/arista-c230-bluetooth.keep $(1)/lib/upgrade/keep.d/arista-c230-bluetooth
 endef

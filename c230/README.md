@@ -19,7 +19,7 @@ Seen on one unit (2026-10-22/23) unless marked otherwise.
   `arista-c230-install` from the RAM installer, booted by its own U-Boot
   `bootcmd`, with Arista's system in slot 1 as the fallback. Booting by
   itself from NAND, and `sysupgrade` keeping settings (the wireless and
-  network configuration, and the Bluetooth PS keys file). (The fallback
+  network configuration, and the Bluetooth patch bundle). (The fallback
   booting Arista: not yet run on a unit.)
 - **All three radios.** radio1 (5 GHz, 4x4) and radio2 (2.4 GHz, 2x2) are
   the IPQ8074's (ath11k), with the unit's calibration from ART and Arista's
@@ -45,10 +45,14 @@ Seen on one unit (2026-10-22/23) unless marked otherwise.
   2.0, firmware 7.85; held in reset until GPIO 62 is high, which the device
   tree does).
 - **Bluetooth** (CSR8811): `arista-c230-bluetooth`, the C-260's bring-up with
-  the C-230's base MAC: 30 PS keys, HCI 4.2, BD address the base MAC less 2,
-  a passive LE scan hears the devices around. The PS keys are Arista's file,
-  which this unit's 2020 Arista system lacks: the C-260's worked; it goes in
-  `/lib/firmware/csr8x11-a12-bt4.2-patch.psr`, and sysupgrade keeps it.
+  the C-230's base MAC: HCI 4.2, BD address the base MAC less 2, a passive
+  LE scan hears the devices around. Nothing comes from Arista's system:
+  the board's settings are the package's own file, and Qualcomm's patch
+  bundle for the chip (pb-207 revision 8) is fetched once from a public
+  source tree, checked against its SHA-256 and kept across sysupgrades.
+  With no route out, or with `/etc/arista-bluetooth-no-fetch` present, the
+  chip runs its ROM firmware on the settings alone (HCI 4.1). (The new
+  loader ran on a C-260, not yet on a C-230.)
 - **The PoE power policy** (`arista-c230-power`). GPIO 54 is 1 on 802.3af
   and 0 on 802.3at; GPIO 64 is 0 on DC. The power a switch allocates by LLDP
   decides the class. 802.3at or DC is full power; on 802.3af, as on Arista's

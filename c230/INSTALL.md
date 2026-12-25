@@ -23,7 +23,7 @@ installed.
 * **Wi-Fi is off** until you turn it on, and there is no root password yet:
   set one first. LuCI is at `http://<AP address>`.
 * **Updates** are ordinary `sysupgrade`s with `...-squashfs-sysupgrade.bin`,
-  which keep the settings (and the Bluetooth PS keys file); or run the
+  which keep the settings (and the Bluetooth patch bundle); or run the
   installer again and choose "Update OpenWrt".
 
 ## If the installer cannot reach the AP

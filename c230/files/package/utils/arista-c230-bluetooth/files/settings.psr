@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Arista C-230: the board's settings for its CSR8811 Bluetooth controller
+// (the same as the C-260's), as CSR persistent store (PS) keys. These describe
+// the board, not the chip's firmware: there is no code here. Loaded into the
+// chip's RAM at each start by arista-c230-bluetooth, after Qualcomm's patch
+// bundle where the unit has it. Format: &key = 16-bit words, hexadecimal.
+
+// PSKEY_BDADDR. A placeholder: the loader puts the unit's own address here
+// (the base MAC less 2).
+&0001 = 0000 0000 0000 0000
+
+// PSKEY_ANA_FREQ: the crystal, 26 MHz (in kHz).
+&01fe = 6590
+
+// PSKEY_ANA_FTRIM: the crystal's fine trim for this board.
+&01f6 = 001d
+
+// PSKEY_HOST_INTERFACE: 3 = UART, H4.
+&01f9 = 0003
+
+// PSKEY_UART_BITRATE: 115200.
+&01ea = 0001 c200
+
+// PSKEY_CLOCK_REQUEST_ENABLE: 0 = no clock request line (PIO 2 is left alone).
+&0246 = 0000
+
+// Coexistence with the Wi-Fi radios, three wires.
+// PSKEY_COEX_SCHEME: 7 = Unity-3e.
+&2480 = 0007
+// PSKEY_COEX_PIO_UNITY_3_BT_ACTIVE: PIO 0, active high.
+&2483 = 0000 0001
+// PSKEY_COEX_PIO_UNITY_3_BT_STATUS: PIO 5, active high.
+&2484 = 0005 0001
+// PSKEY_COEX_PIO_UNITY_3_WLAN_DENY: PIO 1, active high.
+&2485 = 0001 0001
+// PSKEY_COEX_TRANSACTION_PRIORITY_TABLE: which BR/EDR transactions are
+// signalled as high priority.
+&2488 = 0000 0000 0000 0000 0000 0001 0001 0000 0000 0000 0000 0000 0000 0000 0000 0000 0001
+// PSKEY_COEX_BLE_TRANSACTION_PRIORITY_TABLE: the same for LE.
+&2493 = 0000 0000 0000 0000 0000 0000 0000 0000 0001 0001 0001 0000 0000 0000 0000 0001
+// PSKEY_COEX_UNITY_EXPRESS_TIMINGS: BT_ACTIVE leads by 20 us, BT_STATUS by 12 us.
+&248a = 0014 000c

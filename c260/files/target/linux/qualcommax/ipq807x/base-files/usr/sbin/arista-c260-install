@@ -144,13 +144,9 @@ pri=$(fw_printenv -n pri 2>/dev/null)
 
 # Slot 1 is kept, whatever pri says, and must hold Arista's root filesystem
 # with the file OpenWrt cannot start its radios without: the IPQ8074 board
-# data (the default, bdwlan.bin, for a first boot with no country set). The
-# Bluetooth controller's PS keys (PSR) are copied from it as well where it
-# has them. Arista 8.9.0 has none (a C-260 on 8.9.0-63.1, as the C-230's
-# 8.9.0 system), so their absence is a warning only.
+# data (the default, bdwlan.bin, for a first boot with no country set).
 # rootfs_1 is read-only in the device tree, so attaching it cannot write it.
 NEED="lib/boarddata/bdwlan.bin"
-PSR=sbin/csr8x11-a12-bt4.2-patch.psr
 R1=$(mtd_dev rootfs_1)
 ubidetach -p /dev/$R1 >/dev/null 2>&1
 ubiattach -p /dev/$R1 -d 7 >/dev/null 2>&1 || fail "slot 1 (rootfs_1) has no UBI"
@@ -161,19 +157,14 @@ done
 S1=/tmp/c260-slot1
 rm -rf $S1
 if [ -n "$node" ] && [ "$(head -c 4 $node)" = hsqs ]; then
-	unsquashfs -n -d $S1 $node $NEED $PSR >/dev/null 2>&1
+	unsquashfs -n -d $S1 $node $NEED >/dev/null 2>&1
 fi
 ubidetach -d 7 >/dev/null 2>&1
 [ -n "$node" ] || fail "slot 1 has no Arista root filesystem (no ubi_rootfs volume)"
 for f in $NEED; do
 	[ -s $S1/$f ] || fail "slot 1's Arista system has no $f, which OpenWrt copies from it"
 done
-if [ -s $S1/$PSR ]; then
-	say "C-260, running from RAM; slot 1 holds Arista, with its board data and Bluetooth PS keys"
-else
-	say "C-260, running from RAM; slot 1 holds Arista, with its board data"
-	say "WARNING: slot 1's Arista system has no $PSR (Arista 8.9.0 has none). OpenWrt installs and runs; Bluetooth stays off until that file is put in /lib/firmware/${PSR#sbin/} (sysupgrade keeps it)"
-fi
+say "C-260, running from RAM; slot 1 holds Arista, with its board data"
 rm -rf $S1
 # The fallback also needs slot 1's Arista kernel, in NOR 0:HLOS_1: on the
 # C-260 a FIT image from its first byte. (hexdump: the image's BusyBox has no od.)

@@ -85,7 +85,9 @@ and boot chain, different radios, half the RAM, a smaller NAND, no TPM.
   (`/sbin/csr8x11-a12-bt4.2-patch.psr`: ROM patches, H4 at 115200, the 26 MHz
   crystal, the BD address) with `bccmd psload -r`, then attaches it as H4.
   BlueZ no longer has `bccmd`; `arista-c260-bluetooth` does the same with the
-  kernel's BCSP driver and `hcitool` vendor commands.
+  kernel's BCSP driver and `hcitool` vendor commands, from its own settings
+  file and Qualcomm's patch bundle (Arista's file is Qualcomm's QSDK patch
+  file with the board's settings appended; it is not used).
 - **H4 needs RTS/CTS** on OpenWrt's kernel. Arista attaches with `noflow`;
   here the chip then never answers.
 - BD address: Arista's base MAC less 2.

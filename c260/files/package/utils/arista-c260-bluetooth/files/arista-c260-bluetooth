@@ -2,29 +2,39 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Arista C-260: its Bluetooth controller, a CSR8811 on blsp1_uart3, brought up
-# as Arista's own system does (bccmd psload, then hciattach), with the stock
-# BlueZ tools. The chip boots from ROM in BCSP at 115200 baud. Its PS keys
-# (ROM patches, H4 at 115200, the 26 MHz crystal, the BD address) go into its
-# RAM as CSR BCCMD vendor commands through the kernel's BCSP driver; a warm
-# reset restarts it as an H4 controller, attached with RTS/CTS flow control.
-# Nothing is written to the chip's flash or to Arista's partitions; the PS
-# keys file is copied into OpenWrt's own (/lib/firmware) the first time. The
+# with the stock BlueZ tools. The chip boots from ROM in BCSP at 115200 baud.
+# Its PS keys go into its RAM as CSR BCCMD vendor commands through the
+# kernel's BCSP driver; a warm reset restarts it as an H4 controller, attached
+# with RTS/CTS flow control. Nothing is written to the chip's flash or to
+# Arista's partitions, and nothing is read from Arista's system. The
 # controller comes up as hci0, unless another controller was there first.
 #
-# The PS keys are Arista's (/sbin/csr8x11-a12-bt4.2-patch.psr), copied
-# unmodified from the unit's own Arista system in NAND slot 1 the first time,
-# where it has them (Arista 8.9.0 has none: then the file goes in
-# /lib/firmware by hand, and sysupgrade keeps it);
-# the BD address is set at load time to Arista's choice, the base MAC (ART
-# 0x18) less 2. Run by /etc/init.d/arista-c260-bluetooth; ends by exec'ing
-# hciattach in the foreground, so the controller lives as long as it does.
-# Once attached the controller is powered on, as the C-360's is, but left
-# not advertising: that is the operator's choice (or a manager's).
+# The PS keys come from two files:
+# - the board's settings ($SET): the
+#   26 MHz crystal and its trim, H4 at 115200, the coexistence lines to the
+#   Wi-Fi radios. This package's own file. With it alone the chip runs its
+#   ROM firmware, Bluetooth 4.1.
+# - Qualcomm's patch bundle for the chip's ROM (pb-207 revision 8, 2017, for
+#   build 10520; it makes the chip Bluetooth 4.2). Qualcomm's file is not
+#   part of this package: it is fetched once from a public source tree,
+#   checked against its SHA-256, and kept in /lib/firmware (sysupgrade keeps
+#   it). Without a network, or with /etc/arista-bluetooth-no-fetch present,
+#   the controller runs on the settings alone. A copy put in $PATCH by hand
+#   is used as it is.
+#
+# The BD address is set at load time to the base MAC (ART 0x18) less 2.
+# Run by /etc/init.d/arista-c260-bluetooth; ends by exec'ing hciattach in the
+# foreground, so the controller lives as long as it does. Once attached the
+# controller is powered on but left not advertising: that is the operator's
+# choice (or a manager's).
 
 . /lib/functions.sh
 . /lib/functions/system.sh
 
-PSR=/lib/firmware/csr8x11-a12-bt4.2-patch.psr
+SET=/usr/share/arista-c260-bluetooth/settings.psr
+PATCH=/lib/firmware/pb-207-csr8x11-rev8.psr
+PATCH_URL=https://raw.githubusercontent.com/gl-inet/wlan-ap-giovani/65e1a72b57fa57838b4202ea4acbd3f9866f0a84/feeds/bluetooth-csr/csr8811/files/lib/firmware/CSR8811/pb-207-csr8x11-rev8.psr
+PATCH_SUM=8ce88b869caba983c19db594cc93a70562fc88b2ea7ee391881fe2072952c13b
 log() { logger -t arista-c260-bluetooth "$*"; }
 hex() { printf '%02x %02x' $(( $1 & 255 )) $(( ($1 >> 8) & 255 )); }
 
@@ -59,36 +69,27 @@ gone() {
 	done
 }
 
-# The PS keys, from the Arista system the first time.
-if [ ! -s "$PSR" ]; then
-	mtd=$(find_mtd_index rootfs_1)
-	[ -n "$mtd" ] || { log "no rootfs_1 (Arista slot 1)"; exit 1; }
-	# Another reader of slot 1 may hold it at this moment (at boot, one
-	# service's script and another's run side by side): try for 30 s.
-	for i in $(seq 30); do
-		ubi=$(ubiattach -m "$mtd" 2>/dev/null | sed -n 's/.*UBI device number \([0-9]*\).*/\1/p')
-		[ -n "$ubi" ] && break
-		sleep 1
-	done
-	[ -n "$ubi" ] || { log "cannot attach Arista slot 1"; exit 1; }
-	vol=
-	for v in /sys/class/ubi/ubi${ubi}_*; do
-		[ "$(cat "$v/name" 2>/dev/null)" = ubi_rootfs ] && vol=${v##*/}
-	done
-	tmp=$(mktemp -d)
-	if [ -n "$vol" ]; then
-		[ -c "/dev/$vol" ] || mknod "/dev/$vol" c $(sed 's/:/ /' /sys/class/ubi/$vol/dev)
-		unsquashfs -n -d "$tmp/fs" "/dev/$vol" sbin/csr8x11-a12-bt4.2-patch.psr > /dev/null 2>&1
-	fi
-	ubidetach -d "$ubi" > /dev/null 2>&1
-	if [ -s "$tmp/fs/sbin/csr8x11-a12-bt4.2-patch.psr" ]; then
-		mkdir -p /lib/firmware
-		cp "$tmp/fs/sbin/csr8x11-a12-bt4.2-patch.psr" "$PSR"
-		echo "Arista sbin/csr8x11-a12-bt4.2-patch.psr" > "$PSR.source"
-		log "PS keys copied from the Arista system"
-	fi
-	rm -rf "$tmp"
-	[ -s "$PSR" ] || { log "no sbin/csr8x11-a12-bt4.2-patch.psr in the Arista system (Arista 8.9.0 has none); put the file in $PSR"; exit 1; }
+# fetch_patch gets Qualcomm's patch bundle, once, where the unit has a route
+# out and the operator has not said no.
+fetch_patch() {
+	local tmp=/tmp/pb-207.$$
+	[ -e /etc/arista-bluetooth-no-fetch ] && return 1
+	ip route show default 2>/dev/null | grep -q . || return 1
+	wget -q -T 20 -O "$tmp" "$PATCH_URL" 2>/dev/null &&
+		[ "$(sha256sum "$tmp" | cut -d' ' -f1)" = "$PATCH_SUM" ] || { rm -f "$tmp"; return 1; }
+	mkdir -p /lib/firmware
+	mv "$tmp" "$PATCH"
+	log "Qualcomm's patch bundle (pb-207 revision 8) fetched"
+}
+
+[ -s "$SET" ] || { log "no $SET"; exit 1; }
+[ -s "$PATCH" ] || fetch_patch
+if [ -s "$PATCH" ]; then
+	files="$PATCH $SET"
+	what="Qualcomm pb-207 revision 8 and the board's settings"
+else
+	files=$SET
+	what="the board's settings only, ROM firmware"
 fi
 
 # The BD address as its PS key wants it: 00:LAP-hi, LAP-lo, 00:UAP, NAP.
@@ -124,7 +125,7 @@ hciconfig "$dev" up || { log "$dev did not come up in BCSP"; killall hciattach; 
 # Each key: BCCMD SETREQ (type 2) of varid 0x7003 (PS) into PS RAM (stores 8),
 # behind the 0xc2 descriptor (BCCMD channel, one fragment); at least 9 words.
 seq=1 bad=0
-for line in $(sed 's,//.*,,' "$PSR" | tr -d '\r' | sed -n 's/^&\([0-9a-fA-F]*\) *= *\(.*\)$/\1=\2/p' | tr ' ' '_'); do
+for line in $(cat $files | sed 's,//.*,,' | tr -d '\r' | sed -n 's/^&\([0-9a-fA-F]*\) *= *\(.*\)$/\1=\2/p' | tr ' ' '_'); do
 	key=${line%%=*}
 	words=$(echo "${line#*=}" | tr '_' ' ')
 	[ "$key" = 0001 ] && words=$bdwords
@@ -151,7 +152,7 @@ killall hciattach
 kill $! 2> /dev/null
 gone || exit 1
 
-log "$((seq - 1)) PS keys loaded, BD address $bd, H4 on $tty"
+log "$((seq - 1)) PS keys loaded ($what), BD address $bd, H4 on $tty"
 
 # Power it on once hciattach has registered it again (as H4), with LE on:
 # the CSR8811 is dual mode, and with no bluetoothd nothing else turns LE on
@@ -169,5 +170,16 @@ log "$((seq - 1)) PS keys loaded, BD address $bd, H4 on $tty"
 	exit 0
   done
   log "the controller was not there to be powered on" ) &
+
+# No patch bundle yet (no route out at boot, most likely): look again every
+# five minutes for an hour, and start over with it once it is here.
+[ -s "$PATCH" ] || [ -e /etc/arista-bluetooth-no-fetch ] || (
+	i=0
+	while [ $i -lt 12 ]; do
+		sleep 300
+		i=$((i + 1))
+		kill -0 $$ 2>/dev/null || exit 0
+		fetch_patch && { /etc/init.d/arista-c260-bluetooth restart; exit 0; }
+	done ) &
 
 exec hciattach -n -s 115200 "$tty" any 115200 flow nosleep

@@ -97,13 +97,15 @@ Seen working on a unit unless marked otherwise.
   - On main, against an Arista switch with LACP fallback: Ethernet 2 at
     2.5G, 2.35 Gb/s each way (iperf3); `bond on`, both ports in one
     aggregator with the switch.
-- **Bluetooth** (`arista-c260-bluetooth`): the CSR8811 starts as Arista
-  starts it, with its PS keys copied from slot 1, and is `hci0` for BlueZ
-  (HCI 4.2), powered on with LE on, not advertising, as the C-360's is. On a
-  unit: airscan's LE survey heard 17 devices in 6 s. Arista 8.9.0 has no PS
-  keys file: there it goes in
-  `/lib/firmware/csr8x11-a12-bt4.2-patch.psr` by hand, as on the C-230, and
-  sysupgrade keeps it.
+- **Bluetooth** (`arista-c260-bluetooth`): the CSR8811 is `hci0` for BlueZ
+  (HCI 4.2), powered on with LE on, not advertising, as the C-360's is.
+  Nothing comes from Arista's system:
+  the board's settings are the package's own file, and Qualcomm's patch
+  bundle for the chip (pb-207 revision 8) is fetched once from a public
+  source tree, checked against its SHA-256 and kept across sysupgrades.
+  With no route out, or with `/etc/arista-bluetooth-no-fetch` present, the
+  chip runs its ROM firmware on the settings alone (HCI 4.1). On a unit
+  (2026-12-24): a passive LE scan heard 13 devices in 8 s either way.
 - **The LEDs.** Power is orange while booting, in failsafe and while
   upgrading, green when running. Each Ethernet port's LED is green while it
   has a link, at any speed, as upstream has it (the 25.12 images split

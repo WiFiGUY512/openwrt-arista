@@ -38,8 +38,8 @@ running build 274 since.
   either. MACs from ART as on the C-260: lan1 has the label MAC, lan2 the one
   below it. Seen at 1 Gb/s on a 1G switch; a 2.5 Gb/s link has not been seen
   yet, for want of a 2.5G partner.
-- **Bluetooth.** The CSR8811 with Arista's chip settings (PS keys) copied
-  from slot 1: up, LE on. Under the power policy on 802.3at it is off, as
+- **Bluetooth.** The CSR8811, as on the C-260 (the package's own settings,
+  Qualcomm's patch bundle fetched once): up, LE on. Under the power policy on 802.3at it is off, as
   Arista has it.
 - **PoE power policy.** The C-260's: Arista 18.0's own C-250 profile has the
   same pins, caps and Bluetooth rule. On 802.3at the serving radios are
