@@ -1,0 +1,163 @@
+From e2c2f2adbff0a50952d956b811f5d8acdc749028 Mon Sep 17 00:00:00 2001
+From: Christopher Griffin <christophergriffin05@gmail.com>
+Date: Thu, 24 Dec 2026 22:10:58 -0600
+Subject: [PATCH] mac80211: ath11k: count unacknowledged MPDUs as TX retries
+
+B62: the "tx retries" that 0062 (ath11k/117) gave a station counted
+the transmissions of each MSDU, so an A-MSDU counted several times:
+184403 where the firmware requeued 28596 MPDUs, and 3652 for 1839.
+
+ath11k/999-01 counts the unacknowledged MPDUs of each PPDU, after
+Julius Bairaktaris's v2 for ath-next, with the MPDU count of the ack_ba
+TLV where that is the larger one (reported to him on the list on
+2026-12-23). It replaces the count of 117; both go when his patch is
+in OpenWrt.
+
+Tested on the C360-AP in RAM on 2026-12-22 as a module swap: equal to
+the firmware's mpdu_requeued at 5 GHz (IPQ8074), 2 apart in 28596 at
+6 GHz (QCN9074). That module also held test counters. Not tested on an
+IPQ6018, where the AP has no uplink OFDMA but the same TX path.
+
+Applies after 0001-0186. PKG_RELEASE 74 -> 75. A private C-460 commit
+(0173) would now set r76.
+
+Assisted-by: Claude:claude-opus-5-6
+---
+ package/kernel/mac80211/Makefile              |   2 +-
+ ...t-unacknowledged-MPDUs-as-TX-retries.patch | 111 ++++++++++++++++++
+ 2 files changed, 112 insertions(+), 1 deletion(-)
+ create mode 100644 package/kernel/mac80211/patches/ath11k/999-01-wifi-ath11k-count-unacknowledged-MPDUs-as-TX-retries.patch
+
+diff --git a/package/kernel/mac80211/Makefile b/package/kernel/mac80211/Makefile
+index fb08ab8..11a4a16 100644
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -12,7 +12,7 @@ PKG_NAME:=mac80211
+ 
+ PKG_SOURCE_VERSION:=7.2
+ PKG_VERSION:=$(subst -,_,$(PKG_SOURCE_VERSION))
+-PKG_RELEASE:=74
++PKG_RELEASE:=75
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 
+diff --git a/package/kernel/mac80211/patches/ath11k/999-01-wifi-ath11k-count-unacknowledged-MPDUs-as-TX-retries.patch b/package/kernel/mac80211/patches/ath11k/999-01-wifi-ath11k-count-unacknowledged-MPDUs-as-TX-retries.patch
+new file mode 100644
+index 0000000..6809efb
+--- /dev/null
++++ b/package/kernel/mac80211/patches/ath11k/999-01-wifi-ath11k-count-unacknowledged-MPDUs-as-TX-retries.patch
+@@ -0,0 +1,111 @@
++From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
++From: Christopher Griffin <christophergriffin05@gmail.com>
++Date: Thu, 24 Dec 2026 22:10:57 -0600
++Subject: [PATCH] wifi: ath11k: count unacknowledged MPDUs as a station's TX
++ retries
++
++"tx retries" of a station came from the transmit count of each MSDU
++(patch 117). An A-MSDU is sent again as one MPDU, so it counted several
++times: 184403 retries where the firmware requeued 28596 MPDUs.
++
++Count the MPDUs of each PPDU that were tried and not acknowledged, as
++Julius Bairaktaris's "wifi: ath11k: report TX retries in station
++statistics" v2 does. On an IPQ8074 the completion TLV's mpdu_success can
++be lower than the MPDU count of the ack_ba TLV, which made v2 count up
++to 79% too many, so take the larger of the two. Read the counter under
++base_lock, where it is written.
++
++12 second downloads to one station on an Arista C-360, "tx retries"
++against the firmware's mpdu_requeued:
++  IPQ8074, 5 GHz: 1839, 1908, 972 against the same three numbers
++  QCN9074, 6 GHz: 28598 against 28596
++
++The change and this message were written with Claude, an AI coding
++assistant.
++
++Link: https://lore.kernel.org/r/20261222201106.1923711-1-julius@bairaktaris.de
++---
++ drivers/net/wireless/ath/ath11k/core.h  |  2 +-
++ drivers/net/wireless/ath/ath11k/dp_rx.c | 12 +++++++++++-
++ drivers/net/wireless/ath/ath11k/dp_tx.c |  2 --
++ drivers/net/wireless/ath/ath11k/mac.c   |  6 +++---
++ 4 files changed, 15 insertions(+), 7 deletions(-)
++
++diff --git a/drivers/net/wireless/ath/ath11k/core.h b/drivers/net/wireless/ath/ath11k/core.h
++index f2d3a8f..e923abf 100644
++--- a/drivers/net/wireless/ath/ath11k/core.h
+++++ b/drivers/net/wireless/ath/ath11k/core.h
++@@ -607,7 +607,7 @@ struct ath11k_sta {
++ 	struct ath11k_sta_aql aql[IEEE80211_NUM_ACS];
++ 	u64 rx_duration;
++ 	u64 tx_duration;
++-	u64 tx_retries;
+++	u32 tx_retries;
++ 	u8 rssi_comb;
++ 	struct ewma_avg_rssi avg_rssi;
++ 	s8 rssi_beacon;
++diff --git a/drivers/net/wireless/ath/ath11k/dp_rx.c b/drivers/net/wireless/ath/ath11k/dp_rx.c
++index 29cd279..577063e 100644
++--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
+++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
++@@ -1485,7 +1485,7 @@ ath11k_update_per_peer_tx_stats(struct ath11k *ar,
++ 	int ret;
++ 	u8 flags, mcs, nss, bw, sgi, dcm, rate_idx = 0;
++ 	u32 succ_bytes = 0;
++-	u16 rate = 0, succ_pkts = 0;
+++	u16 rate = 0, succ_pkts = 0, acked;
++ 	u32 tx_duration = 0;
++ 	u8 tid = HTT_PPDU_STATS_NON_QOS_TID;
++ 	u8 airtime_tid;
++@@ -1568,6 +1568,16 @@ ath11k_update_per_peer_tx_stats(struct ath11k *ar,
++ 	sta = peer->sta;
++ 	arsta = ath11k_sta_to_arsta(sta);
++ 
+++	/* mpdu_success can be lower than the number of MPDUs in the ACK or BA */
+++	acked = usr_stats->cmpltn_cmn.mpdu_success;
+++	if (usr_stats->tlv_flags &
+++	    BIT(HTT_PPDU_STATS_TAG_USR_COMPLTN_ACK_BA_STATUS))
+++		acked = max_t(u16, acked,
+++			      FIELD_GET(HTT_PPDU_STATS_ACK_BA_INFO_NUM_MPDU_M,
+++					usr_stats->ack_ba.info));
+++	if (usr_stats->cmpltn_cmn.mpdu_tried > acked)
+++		arsta->tx_retries += usr_stats->cmpltn_cmn.mpdu_tried - acked;
+++
++ 	memset(&arsta->txrate, 0, sizeof(arsta->txrate));
++ 
++ 	switch (flags) {
++diff --git a/drivers/net/wireless/ath/ath11k/dp_tx.c b/drivers/net/wireless/ath/ath11k/dp_tx.c
++index f47b385..9dc055f 100644
++--- a/drivers/net/wireless/ath/ath11k/dp_tx.c
+++++ b/drivers/net/wireless/ath/ath11k/dp_tx.c
++@@ -816,8 +816,6 @@ static void ath11k_dp_tx_complete_msdu(struct ath11k *ar,
++ 		return;
++ 	}
++ 	arsta = ath11k_sta_to_arsta(peer->sta);
++-	if (ts->try_cnt > 1)
++-		arsta->tx_retries += ts->try_cnt - 1;
++ 	status.sta = peer->sta;
++ 	status.skb = msdu;
++ 	status.info = info;
++diff --git a/drivers/net/wireless/ath/ath11k/mac.c b/drivers/net/wireless/ath/ath11k/mac.c
++index 20e0bd6..022068d 100644
++--- a/drivers/net/wireless/ath/ath11k/mac.c
+++++ b/drivers/net/wireless/ath/ath11k/mac.c
++@@ -9798,14 +9798,14 @@ static void ath11k_mac_op_sta_statistics(struct ieee80211_hw *hw,
++ 	sinfo->tx_duration = arsta->tx_duration;
++ 	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_DURATION);
++ 
++-	sinfo->tx_retries = arsta->tx_retries;
++-	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_RETRIES);
++-
++ 	/* The TX status paths clear and refill txrate under base_lock */
++ 	spin_lock_bh(&ar->ab->base_lock);
+++	sinfo->tx_retries = arsta->tx_retries;
++ 	txrate = arsta->txrate;
++ 	spin_unlock_bh(&ar->ab->base_lock);
++ 
+++	sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_RETRIES);
+++
++ 	if (txrate.legacy || txrate.nss) {
++ 		if (txrate.legacy) {
++ 			sinfo->txrate.legacy = txrate.legacy;
+-- 
+2.43.0
+
