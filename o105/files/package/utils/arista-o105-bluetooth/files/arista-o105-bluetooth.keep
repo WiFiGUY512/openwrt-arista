@@ -1,3 +1,2 @@
-/lib/firmware/pb-207-rev7_plus_rev8-CSR8811A12-BT4.2.psr
-/lib/firmware/pb-207-rev7-CSR8811-BT4.2-IP14018-19.psr
-/lib/firmware/arista-o105-bluetooth.source
+/lib/firmware/pb-207-csr8x11-rev8.psr
+/etc/arista-bluetooth-no-fetch

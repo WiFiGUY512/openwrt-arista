@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Arista O-105: the board's settings for its CSR8811 Bluetooth controller,
+// as CSR persistent store (PS) keys. These describe the board, not the
+// chip's firmware: there is no code here. Loaded into the chip's RAM at
+// each start by arista-o105-bluetooth, after Qualcomm's patch bundle where
+// the unit has it (so these win where both set a key).
+// Format: &key = 16-bit words, hexadecimal.
+
+// PSKEY_BDADDR. A placeholder: the loader puts the unit's own address here
+// (the base MAC less 2).
+&0001 = 0000 0000 0000 0000
+
+// PSKEY_ANA_FREQ: the crystal, 26 MHz (in kHz).
+&01fe = 6590
+
+// PSKEY_ANA_FTRIM: the crystal's fine trim for this board.
+&01f6 = 001d
+
+// PSKEY_HOST_INTERFACE: 1 = UART, BCSP.
+&01f9 = 0001
+
+// PSKEY_UART_BITRATE: 115200.
+&01ea = 0001 c200
+
+// The 32 kHz slow clock comes from outside the chip, on PIO 0.
+&03c3 = 0001
+
+// Key 0x2579, zero on this board (its name is not in the public key lists).
+&2579 = 0000
+
+// PSKEY_CLOCK_REQUEST_ENABLE: 0 = no clock request line.
+&0246 = 0000
+
+// Coexistence with the Wi-Fi radios, three wires.
+// PSKEY_COEX_SCHEME: 3 = Unity-3.
+&2480 = 0003
+// PSKEY_COEX_PIO_UNITY_3_BT_ACTIVE: PIO 1, active high.
+&2483 = 0001 0001
+// PSKEY_COEX_PIO_UNITY_3_BT_STATUS: PIO 4, active high.
+&2484 = 0004 0001
+// PSKEY_COEX_PIO_UNITY_3_WLAN_DENY: PIO 9, active high.
+&2485 = 0009 0001
