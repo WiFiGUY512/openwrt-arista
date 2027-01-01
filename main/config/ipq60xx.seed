@@ -4,6 +4,8 @@ CONFIG_TARGET_MULTI_PROFILE=y
 CONFIG_TARGET_PER_DEVICE_ROOTFS=y
 CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_arista_w-318=y
 CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_arista_c-200=y
+CONFIG_TARGET_DEVICE_qualcommax_ipq60xx_DEVICE_arista_c-330=y
+CONFIG_TARGET_DEVICE_PACKAGES_qualcommax_ipq60xx_DEVICE_arista_c-330="bluetooth-uart kmod-bluetooth kmod-hci-uart bluez-utils bluez-utils-extra bluez-utils-btmon kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1"
 CONFIG_TARGET_DEVICE_PACKAGES_qualcommax_ipq60xx_DEVICE_arista_w-318="airscan luci-app-airscan arista-w318-power bluetooth-uart kmod-bluetooth kmod-hci-uart bluez-utils bluez-utils-extra bluez-utils-btmon kmod-usb-storage kmod-fs-vfat kmod-nls-cp437 kmod-nls-iso8859-1"
 CONFIG_TARGET_ROOTFS_INITRAMFS=y
 CONFIG_TARGET_INITRAMFS_COMPRESSION_GZIP=y
@@ -19,8 +21,8 @@ CONFIG_PACKAGE_tpm2-tools=y
 # policies, which the C-200 does not have)
 CONFIG_PACKAGE_iwinfo=y
 CONFIG_PACKAGE_lldpd=y
-# the W-318's alone (no scan radio, Bluetooth or USB on the C-200): built,
-# and in the W-318's image through its device packages above
+# not for the C-200 (no scan radio, Bluetooth or USB): built, and in the
+# W-318's and C-330's images through their device packages above
 CONFIG_PACKAGE_kmod-bluetooth=m
 CONFIG_PACKAGE_kmod-hci-uart=m
 CONFIG_PACKAGE_bluez-utils=m
